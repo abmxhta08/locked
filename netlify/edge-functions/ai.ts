@@ -1,4 +1,4 @@
-import { generate, parseJson, HttpError, type ChatTurn } from '../shared/gemini.ts';
+import { generate, parseJson, HttpError, type ChatTurn } from '../shared/llm.ts';
 import { json, requireUser } from '../shared/util.ts';
 
 const NUTRIENT_SPEC = `Each food item object has exactly these keys:

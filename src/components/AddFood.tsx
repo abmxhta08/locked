@@ -15,7 +15,7 @@ export function ensureAiConsent(): boolean {
   const s = useStore.getState();
   if (s.settings.aiConsent) return true;
   const ok = window.confirm(
-    'AI features send your photo or text to Google Gemini to estimate nutrition and build plans. Nothing is used for anything else. Continue?',
+    'AI features send your photo or text to an AI provider (Anthropic Claude or Google Gemini, whichever is set up) to estimate nutrition and build plans. Nothing is used for anything else. Continue?',
   );
   if (ok) s.setSettings({ aiConsent: true });
   return ok;

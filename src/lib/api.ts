@@ -3,12 +3,25 @@ import { useStore } from '../store/store';
 import type { ChatTurnIn, FoodSearchResult } from './apiTypes';
 
 async function post<T>(path: string, body: unknown, extraHeaders: Record<string, string> = {}): Promise<T> {
-  const r = await fetch(path, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...(await authHeader()), ...extraHeaders },
-    body: JSON.stringify(body),
-  });
-  const data = await r.json().catch(() => ({ error: `Server error ${r.status}` }));
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 60_000);
+  let r: Response;
+  try {
+    r = await fetch(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(await authHeader()), ...extraHeaders },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+  } catch (e) {
+    if (ctrl.signal.aborted) throw new Error('The server took too long to answer. Try again.');
+    throw new Error(navigator.onLine ? 'Could not reach the server. Try again.' : "You're offline. Check your connection.");
+  } finally {
+    clearTimeout(timer);
+  }
+  const data = await r.json().catch(() => ({
+    error: r.status === 502 || r.status === 504 ? 'The AI took too long and the server gave up. Try again.' : `Server error ${r.status}`,
+  }));
   if (!r.ok) throw new Error(data.error || `Request failed (${r.status})`);
   return data as T;
 }

@@ -63,14 +63,22 @@ async function callModel(model: string, body: unknown) {
 
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
-export async function generate(opts: {
+export type GenerateOpts = {
   system: string;
   prompt: string;
   image?: { mimeType: string; base64: string };
   history?: ChatTurn[];
   json?: boolean;
   temperature?: number;
-}): Promise<{ text: string; model: string }> {
+  /** Claude only: how hard to think. Defaults to low. */
+  effort?: 'low' | 'medium' | 'high';
+};
+
+export function geminiConfigured(): boolean {
+  return !!(getEnv('GEMINI_API_KEY') || getEnv('GOOGLE_API_KEY'));
+}
+
+export async function generateGemini(opts: GenerateOpts): Promise<{ text: string; model: string }> {
   const parts: Part[] = [];
   if (opts.image) parts.push({ inline_data: { mime_type: opts.image.mimeType, data: opts.image.base64 } });
   parts.push({ text: opts.prompt });
@@ -97,7 +105,7 @@ export async function generate(opts: {
   outer: for (const m of chain) {
     model = m;
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (Date.now() - started > 25000) break outer; // stay well inside the function time limit
+      if (Date.now() - started > 20000) break outer; // stay well inside the function time limit
       r = await callModel(m, body);
       if (r.ok) break outer;
       lastStatus = r.status;

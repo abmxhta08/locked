@@ -5,7 +5,7 @@ A phone-first web app (installable to your home screen) that combines:
 - **Nutrition tracking** (like MyFitnessPal / Cronometer): food diary by meal, calories + macros + 13 micronutrients, food search, **barcode scanning**, **AI meal photo scanning**, **AI "describe what you ate"**, nutrition-label reading, quick add, custom foods, saved meals, copy from yesterday, water and weight tracking.
 - **Workout tracking** (like Hevy): live workout logger with previous-set values, warm-up/failure/drop sets, RPE, rest timer, routines, exercise library with history and est. 1RM charts, PR detection, cardio sessions (time and distance).
 - **Hevy sync**: import all your Hevy workouts, routines and exercises with your Hevy API key, and send workouts and AI-planned routines back to Hevy. Or import the Hevy (or Strong) CSV export.
-- **AI coach** (Google Gemini): generates your weekly plan (lifting, cardio with heart-rate zones, rest days and nutrition targets) from your goals and real history, and chats with you about your data.
+- **AI coach** (Claude Haiku 5.5 or Google Gemini): generates your weekly plan (lifting, cardio with heart-rate zones, rest days and nutrition targets) from your goals and real history, and chats with you about your data.
 - **Progress**: weight trend, calories vs target, weekly training volume.
 - **Optional accounts and cloud sync** with Supabase. Without it, data lives on the device.
 
@@ -15,12 +15,19 @@ A phone-first web app (installable to your home screen) that combines:
 1. Go to [app.netlify.com](https://app.netlify.com) → **Add new project → Import an existing project → GitHub** and pick this repo.
 2. Netlify reads `netlify.toml`, so leave the build settings as they are. Click **Deploy**.
 
-### 2. Add the one required key (free)
-1. Go to [aistudio.google.com/apikey](https://aistudio.google.com/apikey) → **Create API key**.
-2. In Netlify: **Site configuration → Environment variables → Add a variable**. Set the key to `GEMINI_API_KEY` and the value to your key.
-3. **Deploys → Trigger deploy → Deploy site**.
+### 2. Add one AI key
+Pick one (or add both: the app uses Claude first and switches to Gemini if Claude is busy).
 
-Gemini's free tier easily covers one person's food scans, plans and chats. The app picks the newest Gemini Flash model on its own. To pin a specific model, set `GEMINI_MODEL`.
+**Claude (recommended, pay-as-you-go, very cheap).** The app uses Claude Haiku 5.5, Anthropic's cheapest model ($0.10 per million input tokens, $0.50 per million output). A food photo scan costs a fraction of a cent.
+1. Go to [platform.claude.com](https://platform.claude.com) → **Billing** and add a few dollars of credit ($5 lasts a long time).
+2. **API keys → Create key**.
+3. In Netlify: **Project configuration → Environment variables → Add a variable**. Key `ANTHROPIC_API_KEY`, value your key.
+
+**Gemini (free tier).** Go to [aistudio.google.com/apikey](https://aistudio.google.com/apikey) → **Create API key**, then add it in Netlify as `GEMINI_API_KEY`. Free, but the free models are sometimes overloaded.
+
+Then **Deploys → Trigger deploy → Deploy project**.
+
+If Netlify won't let you combine "Contains secret values" with "Same value for all deploy contexts", either uncheck the secret box or paste the key into the Production box only. The key stays on Netlify's servers either way.
 
 ### 3. Install it on your phone
 Open your Netlify URL in Safari or Chrome, then tap **Share → Add to Home Screen** (iPhone) or **⋮ → Install app** (Android). It opens full-screen like a native app.
@@ -40,14 +47,17 @@ Without this, everything is saved in your phone's browser. Use **Settings → Ex
    - `ALLOWED_EMAILS`: your email. Only you can then use the AI features.
 5. Redeploy. The app now asks you to sign in and syncs everything across devices.
 
-> **Why set up accounts?** Without Supabase, the `/api/ai` endpoint is open to anyone who finds your URL, and they could use up your free Gemini quota. On the free tier that costs nothing, but AI could stop working for the day. With Supabase and `ALLOWED_EMAILS`, only you can use it.
+> **Why set up accounts?** Without Supabase, the `/api/ai` endpoint is open to anyone who finds your URL, and they could spend your AI credits (Claude) or use up your free quota (Gemini). With Supabase and `ALLOWED_EMAILS`, only you can use it.
 
 ## All environment variables
 
 | Variable | Required | What it does |
 |---|---|---|
-| `GEMINI_API_KEY` | yes | AI food scanning, weekly plans and the coach |
+| `ANTHROPIC_API_KEY` | one of these two | AI with Claude (food scanning, weekly plans, coach) |
+| `GEMINI_API_KEY` | one of these two | AI with Gemini; also the backup when both are set |
+| `CLAUDE_MODEL` | no | Pins a Claude model (default: `claude-haiku-5-5`) |
 | `GEMINI_MODEL` | no | Pins a Gemini model (default: newest Flash) |
+| `AI_PROVIDER` | no | Set to `gemini` to try Gemini before Claude |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | no | Accounts and cloud sync |
 | `ALLOWED_EMAILS` | no | Limits AI use to these signed-in emails |
 | `HEVY_API_KEY` | no | Server-side Hevy key (otherwise paste it in Settings) |
@@ -56,7 +66,7 @@ Without this, everything is saved in your phone's browser. Use **Settings → Ex
 ## Run locally
 ```bash
 npm install
-echo "GEMINI_API_KEY=your-key" > .env   # .env is git-ignored
+echo "ANTHROPIC_API_KEY=your-key" > .env   # or GEMINI_API_KEY; .env is git-ignored
 npm run dev
 ```
 `npm run dev` runs the Netlify functions (`/api/ai`, `/api/food`, `/api/hevy`) inside Vite, so you don't need the Netlify CLI.
@@ -65,7 +75,7 @@ npm run dev
 - React + TypeScript + Vite + Tailwind CSS. It's a PWA, so it installs to the home screen.
 - Data is stored on-device in IndexedDB (zustand). Optional Supabase sync stores one row per data collection, newest change wins.
 - Netlify Edge Functions in `netlify/edge-functions/` keep API keys on the server:
-  - `ai.ts`: Gemini (food photo, nutrition label, text parsing, weekly plan, coach chat)
+  - `ai.ts`: Claude or Gemini via `shared/llm.ts` (food photo, nutrition label, text parsing, weekly plan, coach chat)
   - `food.ts`: Open Food Facts (barcodes and search) and optional USDA FoodData Central
   - `hevy.ts`: proxy to the Hevy public API
 - Barcode scanning uses ZXing in the browser camera (works on iPhone Safari and Android Chrome over HTTPS).

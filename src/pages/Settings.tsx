@@ -114,7 +114,7 @@ export default function Settings() {
         <Section title="AI & privacy">
           <div className="flex flex-col gap-3 text-sm text-muted">
             <p>
-              Food photos, descriptions, plan requests and Coach messages are sent to <b className="text-text">Google Gemini</b> through this app's server function to generate answers. Your data isn't
+              Food photos, descriptions, plan requests and Coach messages are sent to <b className="text-text">Anthropic Claude</b> or <b className="text-text">Google Gemini</b> (whichever key is set up) through this app's server function to generate answers. Your data isn't
               sold or shared with anyone else. Hevy requests go only to Hevy. Food lookups use USDA FoodData Central and Open Food Facts.
             </p>
             <label className="flex items-center gap-3 text-text">
