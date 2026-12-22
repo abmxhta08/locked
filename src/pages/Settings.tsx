@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronDown, Upload, Download, RefreshCw, LogOut, Eye, EyeOff } from 'lucide-react';
+import { ChevronLeft, ChevronDown, Upload, Download, RefreshCw, LogOut, Eye, EyeOff, Trash2, UserRound } from 'lucide-react';
+import type { User } from '@supabase/supabase-js';
 import { useStore, pickData, type DataState } from '../store/store';
-import { supabase } from '../lib/supabase';
-import { useSync, syncNow } from '../lib/sync';
+import { supabase, displayName, avatarUrl, signInMethod } from '../lib/supabase';
+import { useSync, syncNow, stopSync } from '../lib/sync';
 import { hevyCount, fullHevySync } from '../lib/hevy';
 import { parseCsv } from '../lib/csvImport';
 import { downloadFile, todayStr, cn } from '../lib/utils';
@@ -23,12 +24,63 @@ function Section({ title, children, defaultOpen }: { title: string; children: Re
   );
 }
 
+function AccountCard({ user }: { user: User | null }) {
+  const [imgOk, setImgOk] = useState(true);
+  const pic = avatarUrl(user);
+  return (
+    <div className="flex items-center gap-3 rounded-xl bg-surface-2 p-3">
+      {pic && imgOk ? (
+        <img src={pic} alt="" referrerPolicy="no-referrer" onError={() => setImgOk(false)} className="size-12 rounded-full object-cover" />
+      ) : (
+        <div className="flex size-12 items-center justify-center rounded-full bg-accent/15 text-accent">
+          <UserRound className="size-6" />
+        </div>
+      )}
+      <div className="min-w-0">
+        <div className="truncate font-semibold">{user ? displayName(user) : '…'}</div>
+        <div className="truncate text-sm text-muted">{user?.email}</div>
+        {user && <div className="text-xs text-muted">Signed in with {signInMethod(user)}</div>}
+      </div>
+    </div>
+  );
+}
+
+function DeleteAccountButton() {
+  const [busy, setBusy] = useState(false);
+  async function del() {
+    if (!supabase) return;
+    if (!confirm('Delete your account? This permanently removes your account and all cloud data (food log, workouts, plans).')) return;
+    if (prompt('Type DELETE to confirm') !== 'DELETE') return toast('Account not deleted', 'error');
+    setBusy(true);
+    try {
+      stopSync();
+      const { error } = await supabase.rpc('delete_my_account');
+      if (error) {
+        throw new Error(/function|schema cache|not find/i.test(error.message)
+          ? 'Account deletion is not set up yet: run the latest supabase/schema.sql in Supabase → SQL Editor.'
+          : error.message);
+      }
+      useStore.getState().resetAll();
+      await supabase.auth.signOut({ scope: 'local' });
+      location.href = '/';
+    } catch (err) {
+      toast(errMsg(err), 'error');
+      setBusy(false);
+    }
+  }
+  return (
+    <Button variant="danger" onClick={del} loading={busy}>
+      {!busy && <Trash2 className="size-4" />} Delete account
+    </Button>
+  );
+}
+
 export default function Settings() {
   const { profile, setProfile, settings, setSettings } = useStore();
   const sync = useSync();
-  const [email, setEmail] = useState<string | null>(null);
+  const [user, setUser] = useState<User | null>(null);
   useEffect(() => {
-    supabase?.auth.getUser().then(({ data }) => setEmail(data.user?.email ?? null));
+    supabase?.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null)); // local, works offline
   }, []);
 
   return (
@@ -79,9 +131,7 @@ export default function Settings() {
           <div className="flex flex-col gap-3">
             {supabase ? (
               <>
-                <div className="text-sm">
-                  Signed in as <b>{email || '…'}</b>
-                </div>
+                <AccountCard user={user} />
                 <div className="text-sm text-muted">
                   Cloud sync: {sync.status}
                   {sync.last ? ` · last ${new Date(sync.last).toLocaleTimeString()}` : ''}
@@ -101,6 +151,7 @@ export default function Settings() {
                     <LogOut className="size-4" /> Sign out
                   </Button>
                 </div>
+                <DeleteAccountButton />
               </>
             ) : (
               <div className="rounded-xl bg-surface-2 p-3 text-sm text-muted">

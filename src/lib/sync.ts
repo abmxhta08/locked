@@ -102,6 +102,9 @@ function friendly(e: unknown) {
   const msg = e instanceof Error ? e.message : (e as { message?: string })?.message || String(e);
   if (/relation .*user_data.* does not exist|Could not find the table/i.test(msg))
     return 'Cloud table missing: run supabase/schema.sql in your Supabase SQL editor.';
+  if (/failed to fetch|networkerror|load failed/i.test(msg))
+    return navigator.onLine ? "Can't reach Supabase right now. Changes are saved on this device and will sync later." : 'Offline. Changes are saved on this device and will sync when you are back online.';
+  if (/JWT|session|refresh token/i.test(msg)) return 'Your session expired. Sign out and back in.';
   return msg;
 }
 

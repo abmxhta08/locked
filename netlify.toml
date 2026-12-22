@@ -4,6 +4,9 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # The Supabase URL and anon/publishable key are public by design (the browser needs them;
+  # row-level security protects the data), so don't fail the build when they show up in the bundle.
+  SECRETS_SCAN_OMIT_KEYS = "VITE_SUPABASE_URL,VITE_SUPABASE_DATABASE_URL,SUPABASE_URL,SUPABASE_DATABASE_URL,VITE_SUPABASE_ANON_KEY,SUPABASE_ANON_KEY,VITE_SUPABASE_PUBLISHABLE_KEY,SUPABASE_PUBLISHABLE_KEY"
 
 # Single-page app: send every unknown route to index.html
 [[redirects]]

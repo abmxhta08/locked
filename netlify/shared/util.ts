@@ -33,7 +33,11 @@ export function supabaseConfig() {
     getEnv('VITE_SUPABASE_DATABASE_URL') ||
     getEnv('SUPABASE_URL') ||
     getEnv('SUPABASE_DATABASE_URL');
-  const anon = getEnv('VITE_SUPABASE_ANON_KEY') || getEnv('SUPABASE_ANON_KEY');
+  const anon =
+    getEnv('VITE_SUPABASE_ANON_KEY') ||
+    getEnv('SUPABASE_ANON_KEY') ||
+    getEnv('VITE_SUPABASE_PUBLISHABLE_KEY') ||
+    getEnv('SUPABASE_PUBLISHABLE_KEY');
   return url && anon ? { url: url.replace(/\/$/, ''), anon } : null;
 }
 

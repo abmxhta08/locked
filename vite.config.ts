@@ -50,7 +50,8 @@ export default defineConfig(({ mode }) => {
   // Accept the variable names Netlify's Supabase extension creates, too.
   const supabaseUrl =
     env.VITE_SUPABASE_URL || env.VITE_SUPABASE_DATABASE_URL || env.SUPABASE_URL || env.SUPABASE_DATABASE_URL || '';
-  const supabaseAnon = env.VITE_SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY || '';
+  const supabaseAnon =
+    env.VITE_SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_PUBLISHABLE_KEY || '';
 
   return {
     optimizeDeps: {

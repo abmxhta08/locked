@@ -3,7 +3,7 @@ import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { Home, Utensils, Dumbbell, CalendarDays, MessageCircle } from 'lucide-react';
 import type { Session } from '@supabase/supabase-js';
 import { useStore } from './store/store';
-import { supabase } from './lib/supabase';
+import { supabase, cleanAuthParamsFromUrl } from './lib/supabase';
 import { startSync, stopSync } from './lib/sync';
 import { Toaster, Spinner } from './components/ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -45,8 +45,14 @@ export default function App() {
 
   useEffect(() => {
     if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      if (data.session) cleanAuthParamsFromUrl(); // tidy ?code=… after returning from Google
+    });
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => {
+      setSession(s);
+      if (s) cleanAuthParamsFromUrl();
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
