@@ -21,11 +21,25 @@ export async function authHeader(): Promise<Record<string, string>> {
 /** Sends the user to Google, then back to this page signed in. */
 export async function signInWithGoogle() {
   if (!supabase) throw new Error('Accounts are not set up yet.');
-  const { error } = await supabase.auth.signInWithOAuth({
+  // Ask Supabase first, so a disabled provider shows a clear message instead of a raw JSON error page.
+  try {
+    const r = await fetch(`${url.replace(/\/$/, '')}/auth/v1/settings`, { headers: { apikey: anon } });
+    if (r.ok) {
+      const s = await r.json();
+      if (s?.external && s.external.google === false) {
+        throw new Error('Google sign-in is not turned on yet: Supabase → Authentication → Sign In / Providers → Google → Enable, paste the Client ID and secret, Save.');
+      }
+    }
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith('Google sign-in')) throw e;
+    /* network hiccup: just try the redirect */
+  }
+  const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: window.location.origin, queryParams: { prompt: 'select_account' } },
+    options: { redirectTo: window.location.origin, queryParams: { prompt: 'select_account' }, skipBrowserRedirect: true },
   });
   if (error) throw error;
+  if (data?.url) window.location.assign(data.url);
 }
 
 /** Removes the ?code=… / #access_token=… left in the address bar after an OAuth redirect. */
