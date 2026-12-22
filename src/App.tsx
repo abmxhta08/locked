@@ -5,7 +5,7 @@ import type { Session } from '@supabase/supabase-js';
 import { useStore } from './store/store';
 import { supabase, cleanAuthParamsFromUrl } from './lib/supabase';
 import { startSync, stopSync } from './lib/sync';
-import { Toaster, Spinner } from './components/ui';
+import { Toaster, Spinner, toast } from './components/ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { cn } from './lib/utils';
 import Auth from './pages/Auth';
@@ -37,6 +37,18 @@ function useHydrated() {
   return h;
 }
 
+async function askNewPassword() {
+  if (!supabase) return;
+  for (;;) {
+    const pw = window.prompt('Choose a new password (at least 6 characters):');
+    if (pw === null) return toast('Password not changed. You can reset it again from the sign-in screen.', 'error');
+    if (pw.length < 6) continue;
+    const { error } = await supabase.auth.updateUser({ password: pw });
+    if (error) return toast(error.message, 'error');
+    return toast('Password updated.', 'success');
+  }
+}
+
 export default function App() {
   const hydrated = useHydrated();
   const onboarded = useStore((s) => s.profile.onboarded);
@@ -47,11 +59,12 @@ export default function App() {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
-      if (data.session) cleanAuthParamsFromUrl(); // tidy ?code=… after returning from Google
+      if (data.session) cleanAuthParamsFromUrl(); // tidy tokens left by email confirm/reset links
     });
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => {
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
       if (s) cleanAuthParamsFromUrl();
+      if (event === 'PASSWORD_RECOVERY') setTimeout(askNewPassword, 300); // opened a "reset password" email link
     });
     return () => data.subscription.unsubscribe();
   }, []);

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronDown, Upload, Download, RefreshCw, LogOut, Eye, EyeOff, Trash2, UserRound } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import { useStore, pickData, type DataState } from '../store/store';
-import { supabase, displayName, avatarUrl, signInMethod } from '../lib/supabase';
+import { supabase, displayName } from '../lib/supabase';
 import { useSync, syncNow, stopSync } from '../lib/sync';
 import { hevyCount, fullHevySync } from '../lib/hevy';
 import { parseCsv } from '../lib/csvImport';
@@ -25,21 +25,14 @@ function Section({ title, children, defaultOpen }: { title: string; children: Re
 }
 
 function AccountCard({ user }: { user: User | null }) {
-  const [imgOk, setImgOk] = useState(true);
-  const pic = avatarUrl(user);
   return (
     <div className="flex items-center gap-3 rounded-xl bg-surface-2 p-3">
-      {pic && imgOk ? (
-        <img src={pic} alt="" referrerPolicy="no-referrer" onError={() => setImgOk(false)} className="size-12 rounded-full object-cover" />
-      ) : (
-        <div className="flex size-12 items-center justify-center rounded-full bg-accent/15 text-accent">
-          <UserRound className="size-6" />
-        </div>
-      )}
+      <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+        <UserRound className="size-6" />
+      </div>
       <div className="min-w-0">
         <div className="truncate font-semibold">{user ? displayName(user) : '…'}</div>
         <div className="truncate text-sm text-muted">{user?.email}</div>
-        {user && <div className="text-xs text-muted">Signed in with {signInMethod(user)}</div>}
       </div>
     </div>
   );

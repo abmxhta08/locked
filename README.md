@@ -7,7 +7,7 @@ A phone-first web app (installable to your home screen) that combines:
 - **Hevy sync**: import all your Hevy workouts, routines and exercises with your Hevy API key, and send workouts and AI-planned routines back to Hevy. Or import the Hevy (or Strong) CSV export.
 - **AI coach** (Claude Haiku 5.5 or Google Gemini): generates your weekly plan (lifting, cardio with heart-rate zones, rest days and nutrition targets) from your goals and real history, and chats with you about your data.
 - **Progress**: weight trend, calories vs target, weekly training volume.
-- **Accounts with Google sign-in and cloud sync** (Supabase, optional). Without it, data lives on the device.
+- **Accounts (email and password) and cloud sync** (Supabase, optional). Without it, data lives on the device.
 
 ## Deploy (about 10 minutes)
 
@@ -35,7 +35,7 @@ Open your Netlify URL in Safari or Chrome, then tap **Share → Add to Home Scre
 ### 4. Connect Hevy (optional)
 In the app go to **Settings → Hevy**, paste your key from [hevy.com/settings?developer](https://hevy.com/settings?developer) (needs Hevy Pro), and tap **Connect**. No Hevy Pro? Export a CSV in Hevy (**Profile → Settings → Export & Import Data → Export Workouts**) and import it under **Settings → Import CSV**.
 
-## Accounts, Google sign-in and sync between devices (Supabase, free)
+## Accounts and sync between devices (Supabase, free)
 Without this, everything is saved in your phone's browser only. Use **Settings → Export backup** now and then.
 
 ### A. Create the Supabase project (3 min)
@@ -45,31 +45,21 @@ Without this, everything is saved in your phone's browser only. Use **Settings �
    - **Site URL**: your Netlify URL, e.g. `https://your-site.netlify.app`
    - **Redirect URLs**: add `https://your-site.netlify.app/**` (and `http://localhost:5173/**` if you run it locally)
 
-### B. Turn on "Continue with Google" (5 min)
-1. Go to [console.cloud.google.com](https://console.cloud.google.com) and create a project (any name).
-2. **APIs & Services → OAuth consent screen** (also called **Google Auth Platform**): choose **External**, enter an app name (e.g. Locked) and your email, and save.
-   - Under **Audience**, either click **Publish app**, or add your own Gmail as a **test user**. Otherwise Google blocks the sign-in.
-3. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
-   - Application type: **Web application**
-   - **Authorized JavaScript origins**: `https://your-site.netlify.app`
-   - **Authorized redirect URIs**: `https://<project-ref>.supabase.co/auth/v1/callback`
-   - Click **Create** and copy the **Client ID** and **Client secret**.
-4. In Supabase: **Authentication → Sign In / Providers → Google**. Turn it on, paste the Client ID and Client secret, and click **Save**.
+### B. Skip email confirmation (recommended for a personal app)
+**Authentication → Sign In / Providers → Email**: turn off **Confirm email** and click **Save**. You can then create your account and sign in right away. With it on, Supabase's free email sending is limited to a few emails per hour.
 
 ### C. Connect it to Netlify
 Use one of these:
 - **Easiest:** in Netlify, **Extensions → Supabase → Install**, then connect your Supabase project in the project's extension settings. It adds the URL and key variables for you.
 - **By hand:** in Supabase, **Project Settings → API Keys / Data API**, copy the **Project URL** and the **anon / publishable** key. Add them in Netlify as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Do **not** tick "Contains secret values" for these two: they are public keys the browser needs, and row-level security protects the data.
 
-Then add `ALLOWED_EMAILS` with your Gmail address, so only you can use the AI, and **Deploys → Trigger deploy → Deploy project**.
+Then add `ALLOWED_EMAILS` with the email you'll sign up with, so only you can use the AI, and **Deploys → Trigger deploy → Deploy project**.
 
-The app now opens on a sign-in screen. Tap **Continue with Google**, and everything you log syncs across your phone and computer. **Settings → Account & data** shows your account and has **Sign out** and **Delete account**.
+The app now opens on a sign-in screen. Tap **Create account** once, then sign in on each device, and everything you log syncs across them. **Settings → Account & data** shows your account and has **Sign out** and **Delete account**. **Forgot password?** emails you a link. Open it on the same device and the app asks for a new password.
 
 **Troubleshooting**
-- *"Google sign-in is not turned on in Supabase yet"*: step B4 wasn't saved.
-- *Google says "redirect_uri_mismatch"*: the redirect URI in step B3 must be exactly `https://<project-ref>.supabase.co/auth/v1/callback`.
-- *Google sign-in returns you to localhost or the wrong site*: fix Site URL / Redirect URLs (step A3).
-- *"Access blocked: app has not completed verification"*: publish the app or add yourself as a test user (step B2).
+- *"Email not confirmed"*: turn off **Confirm email** (step B), or click the link in the confirmation email.
+- *Email links open the wrong site or localhost*: fix Site URL / Redirect URLs (step A3).
 - *"Cloud table missing"*: run `supabase/schema.sql` (step A2).
 
 > **Why set up accounts?** Without Supabase, the `/api/ai` endpoint is open to anyone who finds your URL, and they could spend your AI credits (Claude) or use up your free quota (Gemini). With Supabase and `ALLOWED_EMAILS`, only you can use it.
@@ -83,7 +73,7 @@ The app now opens on a sign-in screen. Tap **Continue with Google**, and everyth
 | `CLAUDE_MODEL` | no | Pins a Claude model (default: `claude-haiku-5-5`) |
 | `GEMINI_MODEL` | no | Pins a Gemini model (default: newest Flash) |
 | `AI_PROVIDER` | no | Set to `gemini` to try Gemini before Claude |
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | no | Accounts, Google sign-in and cloud sync (the Netlify Supabase extension's `SUPABASE_DATABASE_URL` / `SUPABASE_ANON_KEY` also work) |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | no | Accounts and cloud sync (the Netlify Supabase extension's `SUPABASE_DATABASE_URL` / `SUPABASE_ANON_KEY` also work) |
 | `ALLOWED_EMAILS` | no | Limits AI use to these signed-in emails |
 | `HEVY_API_KEY` | no | Server-side Hevy key (otherwise paste it in Settings) |
 | `USDA_API_KEY` | no | Free key from [fdc.nal.usda.gov/api-key-signup](https://fdc.nal.usda.gov/api-key-signup). Adds USDA results (best for whole foods like "banana") on top of Open Food Facts |
