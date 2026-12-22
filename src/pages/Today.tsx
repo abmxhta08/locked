@@ -1,23 +1,22 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { subDays, format } from 'date-fns';
-import { Settings as Gear, TrendingUp, Camera, ScanBarcode, Dumbbell, Scale, Droplets, Plus, Minus, Check, Flame, Sparkles, Play, ChevronRight } from 'lucide-react';
+import { Settings as Gear, TrendingUp, Camera, ScanBarcode, Dumbbell, Scale, Check, Flame, Sparkles, Play, ChevronRight } from 'lucide-react';
 import { useStore } from '../store/store';
 import { useSync } from '../lib/sync';
 import { supabase } from '../lib/supabase';
-import { dateStr, displayToKg, fmt, kgToDisplay, sumEntries, todayStr, weekStartStr, wUnit, cn } from '../lib/utils';
+import { dateStr, displayToKg, kgToDisplay, sumEntries, todayStr, weekStartStr, wUnit, cn } from '../lib/utils';
 import { workoutFromSession, blankWorkout } from '../lib/workout';
-import { Button, Card, IconButton, NumInput, PageHeader, Sheet, Bar, toast } from '../components/ui';
+import { Button, Card, IconButton, NumInput, PageHeader, Sheet, toast } from '../components/ui';
 import { MacroSummary } from '../components/MacroSummary';
 import { SessionIcon } from '../components/SessionIcon';
+import { WaterCard } from '../components/WaterCard';
 
 export default function Today() {
   const nav = useNavigate();
   const today = todayStr();
   const profile = useStore((s) => s.profile);
   const log = useStore((s) => s.log);
-  const water = useStore((s) => s.water[today] || 0);
-  const setWater = useStore((s) => s.setWater);
   const plan = useStore((s) => s.plans[weekStartStr()]);
   const toggleSession = useStore((s) => s.toggleSession);
   const weights = useStore((s) => s.weights);
@@ -150,24 +149,7 @@ export default function Today() {
         </Card>
 
         <div className="grid grid-cols-2 gap-4">
-          <Card>
-            <div className="mb-2 flex items-center gap-2 font-semibold">
-              <Droplets className="size-4 text-protein" /> Water
-            </div>
-            <div className="text-2xl font-bold tabular-nums">
-              {u === 'imperial' ? fmt(water / 29.5735) : fmt(water)}
-              <span className="text-sm font-normal text-muted"> / {u === 'imperial' ? fmt(profile.targets.waterMl / 29.5735) + ' oz' : profile.targets.waterMl + ' ml'}</span>
-            </div>
-            <Bar value={water} max={profile.targets.waterMl} color="var(--color-protein)" className="my-2" />
-            <div className="flex gap-2">
-              <Button variant="secondary" size="sm" className="flex-1" onClick={() => setWater(today, water - 250)} aria-label="Less water">
-                <Minus className="size-4" />
-              </Button>
-              <Button variant="secondary" size="sm" className="flex-1" onClick={() => setWater(today, water + 250)} aria-label="More water">
-                <Plus className="size-4" />
-              </Button>
-            </div>
-          </Card>
+          <WaterCard date={today} />
           <Card>
             <div className="mb-2 flex items-center gap-2 font-semibold">
               <Scale className="size-4 text-fat" /> Weight

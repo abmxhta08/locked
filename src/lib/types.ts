@@ -222,4 +222,6 @@ export interface Settings {
   pushToHevy: boolean;
   restTimerSec: number;
   aiConsent: boolean;
+  /** Amount the water +/- buttons add, in ml. Default 250 ml (8 oz in imperial). */
+  waterStepMl?: number;
 }
