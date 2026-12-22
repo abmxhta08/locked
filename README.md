@@ -1,4 +1,4 @@
-# Locked — fitness & nutrition coach
+# Platebar — fitness & nutrition coach
 
 A phone-first web app (installable to your home screen) that combines:
 

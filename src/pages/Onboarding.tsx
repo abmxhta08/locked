@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Lock, ChevronLeft } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
+import { LogoMark } from '../components/Logo';
 import { useStore } from '../store/store';
 import type { Profile } from '../lib/types';
 import { computeTargets, todayStr } from '../lib/utils';
@@ -35,10 +36,10 @@ export default function Onboarding() {
     return (
       <div className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-8 px-6 text-center">
         <div className="mx-auto flex size-20 items-center justify-center rounded-3xl bg-accent text-accent-ink">
-          <Lock className="size-10" strokeWidth={2.5} />
+          <LogoMark className="w-14" />
         </div>
         <div>
-          <h1 className="text-4xl font-black tracking-tight">Get locked in.</h1>
+          <h1 className="text-4xl font-black tracking-tight">Fill the plate. Load the bar.</h1>
           <p className="mt-3 text-muted">
             Track food with AI photo and barcode scanning, log workouts (or sync Hevy), and let your AI coach plan each week of
             training, cardio and nutrition.

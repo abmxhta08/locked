@@ -241,7 +241,7 @@ export function WorkoutDetail({ workout, onClose }: { workout: Workout | null; o
           <Button
             variant="danger"
             onClick={() => {
-              if (!confirm('Delete this workout from Locked?' + (w.source === 'hevy' ? ' (It stays in Hevy and may come back on the next full sync.)' : ''))) return;
+              if (!confirm('Delete this workout from Platebar?' + (w.source === 'hevy' ? ' (It stays in Hevy and may come back on the next full sync.)' : ''))) return;
               useStore.getState().deleteWorkout(w.id);
               onClose();
             }}

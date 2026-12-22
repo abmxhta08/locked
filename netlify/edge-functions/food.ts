@@ -16,7 +16,7 @@ type FoodResult = {
   servings: { label: string; grams: number }[];
 };
 
-const UA = 'Locked/1.0 (personal fitness web app)';
+const UA = 'Platebar/1.0 (personal fitness web app)';
 
 const USDA_MAP: Record<string, string> = {
   '203': 'protein',

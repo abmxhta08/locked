@@ -1,4 +1,4 @@
--- Locked: cloud sync table. Run this once in Supabase → SQL Editor → New query → Run.
+-- Platebar: cloud sync table. Run this once in Supabase → SQL Editor → New query → Run.
 -- Each signed-in user gets one row per data collection (profile, food log, workouts, ...).
 
 create table if not exists public.user_data (

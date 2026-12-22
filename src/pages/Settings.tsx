@@ -168,7 +168,7 @@ export default function Settings() {
           </div>
         </Section>
 
-        <p className="py-4 text-center text-xs text-muted">Locked · nutrition estimates are approximate and not medical advice.</p>
+        <p className="py-4 text-center text-xs text-muted">Platebar · nutrition estimates are approximate and not medical advice.</p>
       </div>
     </>
   );
@@ -196,7 +196,7 @@ function HevySettings() {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted">
-        Get your API key at <b className="text-text">hevy.com → Settings → Developer</b> (needs Hevy Pro). Locked imports your workouts, routines and exercises, and can send workouts and AI-planned routines
+        Get your API key at <b className="text-text">hevy.com → Settings → Developer</b> (needs Hevy Pro). Platebar imports your workouts, routines and exercises, and can send workouts and AI-planned routines
         back to Hevy.
       </p>
       <div className="flex gap-2">
@@ -278,7 +278,7 @@ function BackupButtons() {
   return (
     <>
       <div className="grid grid-cols-2 gap-2">
-        <Button variant="secondary" onClick={() => downloadFile(`locked-backup-${todayStr()}.json`, JSON.stringify({ app: 'locked', version: 1, data: pickData(useStore.getState()) }))}>
+        <Button variant="secondary" onClick={() => downloadFile(`platebar-backup-${todayStr()}.json`, JSON.stringify({ app: 'platebar', version: 1, data: pickData(useStore.getState()) }))}>
           <Download className="size-4" /> Export backup
         </Button>
         <Button variant="secondary" onClick={() => ref.current?.click()}>
@@ -296,7 +296,7 @@ function BackupButtons() {
           try {
             const parsed = JSON.parse(await f.text());
             const data = (parsed.data || parsed) as Partial<DataState>;
-            if (!data.profile) throw new Error('Not a Locked backup file');
+            if (!data.profile) throw new Error('Not a Platebar backup file');
             if (!confirm('Replace all data in the app with this backup?')) return;
             const now = Date.now();
             const meta = Object.fromEntries(Object.keys(data).map((k) => [k, now]));

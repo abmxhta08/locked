@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Lock } from 'lucide-react';
+import { LogoMark } from '../components/Logo';
 import { supabase, authErrorFromUrl, cleanAuthParamsFromUrl } from '../lib/supabase';
 import { Button, Field, Input, Segmented, toast, errMsg } from '../components/ui';
 
@@ -47,9 +47,9 @@ export default function Auth() {
     <div className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-6">
       <div className="flex flex-col items-center gap-3 text-center">
         <div className="flex size-16 items-center justify-center rounded-2xl bg-accent text-accent-ink">
-          <Lock className="size-8" strokeWidth={2.5} />
+          <LogoMark className="w-11" />
         </div>
-        <h1 className="text-3xl font-black tracking-tight">Locked</h1>
+        <h1 className="text-3xl font-black tracking-tight">Platebar</h1>
         <p className="text-muted">Nutrition, training and cardio — with an AI coach. Synced across your devices.</p>
       </div>
       <Segmented

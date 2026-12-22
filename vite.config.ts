@@ -70,8 +70,8 @@ export default defineConfig(({ mode }) => {
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
-          name: 'Locked — Fitness & Nutrition Coach',
-          short_name: 'Locked',
+          name: 'Platebar — Fitness & Nutrition Coach',
+          short_name: 'Platebar',
           description: 'Track food, workouts and cardio with an AI coach.',
           theme_color: '#0b0d10',
           background_color: '#0b0d10',
