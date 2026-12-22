@@ -2,7 +2,6 @@ import { getEnv } from './util.ts';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const FALLBACK_MODEL = 'gemini-2.5-flash';
-let cachedModel: string | null = null;
 
 type Part = { text: string } | { inline_data: { mime_type: string; data: string } };
 export type ChatTurn = { role: 'user' | 'model'; text: string };
@@ -24,32 +23,34 @@ function versionOf(name: string): number {
   return m ? Number(m[1]) + Number(m[2] || 0) / 10 : 0;
 }
 
-/** Picks the newest general-purpose "Flash" model this key can use. */
-async function pickModel(): Promise<string> {
-  const pinned = getEnv('GEMINI_MODEL');
-  if (pinned) return pinned.replace(/^models\//, '');
-  if (cachedModel) return cachedModel;
+// Known-good models to fall back to, in order, when the preferred one is busy or missing.
+const BACKUPS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'];
+let cachedChain: string[] | null = null;
+
+/** Ordered list of models to try: newest general-purpose Flash first, then lighter/older backups. */
+async function modelChain(): Promise<string[]> {
+  if (cachedChain) return cachedChain;
+  const pinned = getEnv('GEMINI_MODEL')?.replace(/^models\//, '');
+  let available: string[] = [];
   try {
-    const r = await fetch(`${API}/models?pageSize=1000`, { headers: { 'x-goog-api-key': apiKey() } });
-    if (r.ok) {
-      const data = await r.json();
-      const names: string[] = (data.models || [])
+    const res = await fetch(`${API}/models?pageSize=1000`, { headers: { 'x-goog-api-key': apiKey() } });
+    if (res.ok) {
+      const list = await res.json();
+      available = (list.models || [])
         .filter((m: { supportedGenerationMethods?: string[] }) => m.supportedGenerationMethods?.includes('generateContent'))
-        .map((m: { name: string }) => m.name.replace(/^models\//, ''))
-        .filter((n: string) => /^gemini-[\d.]+-flash/.test(n))
-        .filter((n: string) => !/(lite|image|tts|audio|live|exp|thinking|native|robotics|computer|8b)/.test(n));
-      names.sort((a, b) => {
-        const dv = versionOf(b) - versionOf(a);
-        if (dv) return dv;
-        const stable = (n: string) => (/-(preview|\d{2,})/.test(n) ? 1 : 0); // prefer stable names
-        return stable(a) - stable(b) || a.length - b.length;
-      });
-      if (names[0]) return (cachedModel = names[0]);
+        .map((m: { name: string }) => m.name.replace(/^models\//, ''));
     }
   } catch {
-    /* fall through */
+    /* fall through to static list */
   }
-  return (cachedModel = FALLBACK_MODEL);
+  const isStable = (n: string) => !/-(preview|exp|\d{2,})/.test(n);
+  const flash = available
+    .filter((n) => /^gemini-[\d.]+-flash/.test(n) && !/lite/.test(n))
+    .filter((n) => !/(image|tts|audio|live|thinking|native|robotics|computer|8b)/.test(n))
+    .sort((a, b) => versionOf(b) - versionOf(a) || Number(isStable(b)) - Number(isStable(a)) || a.length - b.length);
+  const backups = available.length ? BACKUPS.filter((m) => available.includes(m)) : BACKUPS;
+  const chain = [...new Set([...(pinned ? [pinned] : []), ...flash.slice(0, 2), ...backups])].slice(0, 5);
+  return (cachedChain = chain.length ? chain : [FALLBACK_MODEL]);
 }
 
 async function callModel(model: string, body: unknown) {
@@ -59,6 +60,8 @@ async function callModel(model: string, body: unknown) {
     body: JSON.stringify(body),
   });
 }
+
+const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
 export async function generate(opts: {
   system: string;
@@ -85,20 +88,33 @@ export async function generate(opts: {
     },
   };
 
-  let model = await pickModel();
-  let r = await callModel(model, body);
-  if ((r.status === 404 || r.status === 400) && model !== FALLBACK_MODEL && !getEnv('GEMINI_MODEL')) {
-    // Auto-picked model refused the request: retry once on a known-good model.
-    const err = await r.text();
-    if (r.status === 404 || /model/i.test(err)) {
-      model = cachedModel = FALLBACK_MODEL;
-      r = await callModel(model, body);
+  const chain = await modelChain();
+  let r: Response | null = null;
+  let model = chain[0];
+  let lastStatus = 0;
+  let lastErr = '';
+  const started = Date.now();
+  outer: for (const m of chain) {
+    model = m;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (Date.now() - started > 25000) break outer; // stay well inside the function time limit
+      r = await callModel(m, body);
+      if (r.ok) break outer;
+      lastStatus = r.status;
+      lastErr = await r.text();
+      const busy = r.status === 503 || r.status === 500 || r.status === 429;
+      const missing = r.status === 404 || (r.status === 400 && /model/i.test(lastErr));
+      if (missing) break; // try next model
+      if (!busy) break outer; // real error (bad request, bad key): don't keep trying
+      if (attempt === 0 && r.status !== 429) await sleep(700); // one quick retry, then next model
+      else break;
     }
   }
-  if (!r.ok) {
-    const err = await r.text();
-    if (r.status === 429) throw new HttpError(429, 'AI is rate-limited right now (free tier). Try again in a minute.');
-    throw new HttpError(502, `AI request failed (${r.status}): ${err.slice(0, 300)}`);
+  if (!r || !r.ok) {
+    if (lastStatus === 429) throw new HttpError(429, 'AI limit reached on the free tier. Try again in a minute.');
+    if (lastStatus === 503 || lastStatus === 500) throw new HttpError(503, "Google's AI is overloaded right now. Wait a few seconds and try again.");
+    if (/api key/i.test(lastErr)) throw new HttpError(401, 'Your GEMINI_API_KEY was rejected. Check it in Netlify environment variables.');
+    throw new HttpError(502, `AI request failed (${lastStatus}): ${lastErr.slice(0, 200)}`);
   }
   const data = await r.json();
   const text: string = (data.candidates?.[0]?.content?.parts || [])
