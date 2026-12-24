@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Plus, MoreHorizontal, Copy, Bookmark } from 
 import { useStore } from '../store/store';
 import type { LogEntry, Meal, Nutrients, Profile } from '../lib/types';
 import { MEALS, NUTRIENTS } from '../lib/types';
-import { dateStr, entryNutrients, fmt, sumEntries, todayStr, uid } from '../lib/utils';
+import { amountText, dateStr, entryNutrients, fmt, sumEntries, todayStr, uid } from '../lib/utils';
 import { AddFoodSheet, type AddMode } from '../components/AddFood';
 import { FoodDetailSheet } from '../components/FoodDetail';
 import { MacroSummary } from '../components/MacroSummary';
@@ -127,14 +127,12 @@ export default function Food() {
               <div className="px-4 pb-2">
                 {entries.map((e) => {
                   const n = entryNutrients(e);
-                  const s = e.food.servings[e.servingIdx] ?? e.food.servings[0];
                   return (
                     <button key={e.id} onClick={() => setEdit(e)} className="flex w-full items-center gap-3 border-t border-line/60 py-2.5 text-left">
                       <div className="min-w-0 flex-1">
                         <div className="truncate">{e.food.name}</div>
                         <div className="truncate text-xs text-muted">
-                          {e.qty !== 1 ? `${e.qty} × ` : ''}
-                          {s?.label}
+                          {amountText(e.food, e.servingIdx, e.qty)}
                         </div>
                       </div>
                       <div className="text-sm font-medium tabular-nums">{fmt(n.calories)}</div>

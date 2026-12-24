@@ -54,6 +54,64 @@ export function foodNutrients(food: Food, servingIdx: number, qty: number): Nutr
   return {};
 }
 
+export const G_PER_OZ = 28.349523125;
+
+/** Whether a food's nutrition can be scaled by weight. */
+export function canWeigh(food: Food): boolean {
+  if (food.per100g) return food.servings.some((s) => s.grams > 0);
+  return !!food.perServing && food.servings.length > 0 && food.servings.every((s) => s.grams > 0);
+}
+
+/**
+ * The food with "g" and "oz" servings added, so an amount can be entered by weight.
+ * A per-serving food with known serving weights is converted to per-100 g first.
+ * Foods with no weight information come back unchanged.
+ */
+export function withWeightUnits(food: Food): Food {
+  if (!canWeigh(food) || food.servings.some((s) => s.unit)) return food;
+  let f = food;
+  if (!f.per100g && f.perServing) {
+    const g = f.servings[0].grams;
+    f = { ...f, per100g: scaleNutrients(f.perServing, 100 / g), perServing: undefined };
+  }
+  return {
+    ...f,
+    servings: [...f.servings, { label: 'grams', grams: 1, unit: 'g' }, { label: 'ounces', grams: G_PER_OZ, unit: 'oz' }],
+  };
+}
+
+/** Text for an amount, e.g. "150 g", "1.5 × 1 cup (240 g)" or "1 serving". */
+export function amountText(food: Food, servingIdx: number, qty: number): string {
+  const s = food.servings[servingIdx] ?? food.servings[0];
+  if (!s) return '';
+  if (s.unit) return `${round(qty, 1)} ${s.unit}`;
+  return `${qty !== 1 ? `${round(qty, 2)} × ` : ''}${s.label}`;
+}
+
+/** Convert an amount from one serving to another so the total weight stays the same. */
+export function convertQty(food: Food, fromIdx: number, toIdx: number, qty: number): number {
+  const a = food.servings[fromIdx];
+  const b = food.servings[toIdx];
+  if (!a || !b || !(a.grams > 0) || !(b.grams > 0)) return b?.unit ? (b.unit === 'g' ? 100 : 4) : 1;
+  const v = (qty * a.grams) / b.grams;
+  return b.unit === 'g' ? Math.round(v) : b.unit === 'oz' ? round(v, 1) : round(v, 2);
+}
+
+/**
+ * Change one nutrient so that the given amount (serving × qty) has the given value.
+ * value null removes the nutrient.
+ */
+export function setNutrientAt(food: Food, servingIdx: number, qty: number, key: keyof Nutrients, value: number | null): Food {
+  const s = food.servings[servingIdx] ?? food.servings[0];
+  const factor = food.per100g && s && s.grams > 0 ? (s.grams * qty) / 100 : qty;
+  if (!(factor > 0)) return food;
+  const field = food.per100g ? 'per100g' : 'perServing';
+  const base = { ...(food[field] || {}) };
+  if (value == null) delete base[key];
+  else base[key] = value / factor;
+  return { ...food, [field]: base };
+}
+
 export const entryNutrients = (e: LogEntry) => foodNutrients(e.food, e.servingIdx, e.qty);
 export const sumEntries = (entries: LogEntry[]) => entries.reduce((acc, e) => addNutrients(acc, entryNutrients(e)), {} as Nutrients);
 

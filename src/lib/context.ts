@@ -1,6 +1,6 @@
 import { subDays } from 'date-fns';
 import { useStore } from '../store/store';
-import { dateStr, e1rm, round, sumEntries, tdee, todayStr, weekStartStr, workoutVolume, durationMin } from './utils';
+import { amountText, dateStr, e1rm, round, sumEntries, tdee, todayStr, weekStartStr, workoutVolume, durationMin } from './utils';
 
 /** Compact snapshot of the user's data that the AI coach and planner read. */
 export function buildContext() {
@@ -21,7 +21,7 @@ export function buildContext() {
       fat: round(t.fat || 0),
       fiber: round(t.fiber || 0),
       waterMl: s.water[d] || 0,
-      foods: i === 0 ? entries.map((e) => `${e.meal}: ${e.food.name} x${e.qty}`) : undefined,
+      foods: i === 0 ? entries.map((e) => `${e.meal}: ${e.food.name}, ${amountText(e.food, e.servingIdx, e.qty)}`) : undefined,
     };
   });
 

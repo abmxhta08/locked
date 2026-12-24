@@ -21,7 +21,8 @@ export const NUTRIENTS = [
 export type NutrientKey = (typeof NUTRIENTS)[number]['key'];
 export type Nutrients = Partial<Record<NutrientKey, number>>;
 
-export type Serving = { label: string; grams: number };
+/** unit is set on the built-in weight servings ("g" / "oz"), where qty is a weight. */
+export type Serving = { label: string; grams: number; unit?: 'g' | 'oz' };
 
 export type FoodSource = 'usda' | 'off' | 'ai' | 'custom' | 'quick' | 'recipe';
 

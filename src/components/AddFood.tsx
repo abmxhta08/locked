@@ -1,9 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, ScanBarcode, Search, Sparkles, Zap, PlusCircle, FileText, ImagePlus, ChevronLeft, Check, Trash2 } from 'lucide-react';
+import { Camera, ScanBarcode, Search, Sparkles, Zap, PlusCircle, FileText, ImagePlus, ChevronLeft, Check, Trash2, Pencil } from 'lucide-react';
 import type { Food, Meal, Nutrients } from '../lib/types';
 import { MEALS, NUTRIENTS } from '../lib/types';
 import { ai, lookupBarcode, searchFoods, type AiFoodItem } from '../lib/api';
-import { aiItemToFood, cn, fmt, foodNutrients, imageToBase64, uid } from '../lib/utils';
+import { aiItemToFood, amountText, cn, fmt, foodNutrients, imageToBase64, round, uid, withWeightUnits } from '../lib/utils';
 import { useStore } from '../store/store';
 const BarcodeScanner = lazy(() => import('./BarcodeScanner').then((m) => ({ default: m.BarcodeScanner })));
 import { FoodDetailSheet, SOURCE_LABEL } from './FoodDetail';
@@ -60,9 +60,11 @@ function AddFoodBody({ date, initialMeal, initialMode, onClose }: { date: string
       {aiItems ? (
         <AiResults
           result={aiItems}
+          date={date}
+          meal={meal}
           onLog={(foods) => {
             const add = useStore.getState().addEntry;
-            for (const f of foods) add({ date, meal, food: f.food, servingIdx: 0, qty: f.qty });
+            for (const f of foods) add({ date, meal, food: f.food, servingIdx: f.servingIdx, qty: f.qty });
             toast(`Logged ${foods.length} item${foods.length === 1 ? '' : 's'}`, 'success');
             onClose();
           }}
@@ -93,13 +95,7 @@ function AddFoodBody({ date, initialMeal, initialMode, onClose }: { date: string
       ) : mode === 'barcode' ? (
         <BarcodeMode onFound={setDetail} onLabel={() => setMode('label')} />
       ) : mode === 'photo' || mode === 'label' ? (
-        <PhotoMode
-          kind={mode}
-          onResult={(r) => {
-            if (mode === 'label' && r.items[0]) setDetail({ ...aiItemToFood(r.items[0]), source: 'custom' });
-            else setAiItems(r);
-          }}
-        />
+        <PhotoMode kind={mode} onResult={setAiItems} onLabelFood={setDetail} />
       ) : mode === 'text' ? (
         <TextMode onResult={setAiItems} />
       ) : mode === 'quick' ? (
@@ -337,7 +333,15 @@ function BarcodeMode({ onFound, onLabel }: { onFound: (f: Food) => void; onLabel
   );
 }
 
-function PhotoMode({ kind, onResult }: { kind: 'photo' | 'label'; onResult: (r: { items: AiFoodItem[]; notes?: string }) => void }) {
+function PhotoMode({
+  kind,
+  onResult,
+  onLabelFood,
+}: {
+  kind: 'photo' | 'label';
+  onResult: (r: { items: AiFoodItem[]; notes?: string }) => void;
+  onLabelFood: (f: Food) => void;
+}) {
   const camRef = useRef<HTMLInputElement>(null);
   const libRef = useRef<HTMLInputElement>(null);
   const [img, setImg] = useState<{ mimeType: string; base64: string; dataUrl: string } | null>(null);
@@ -364,9 +368,9 @@ function PhotoMode({ kind, onResult }: { kind: 'photo' | 'label'; onResult: (r: 
         const item = r.items[0];
         const food = { ...aiItemToFood(item), source: 'custom' as const, ...(bc ? { barcode: bc } : {}) };
         useStore.getState().saveCustomFood(food);
-        toast('Saved to My Foods', 'success');
-      }
-      onResult(r);
+        toast('Saved to My Foods. Check the numbers, tap Edit to fix any.', 'success');
+        onLabelFood(food);
+      } else onResult(r);
     } catch (e) {
       toast(errMsg(e), 'error');
     } finally {
@@ -440,44 +444,62 @@ function TextMode({ onResult }: { onResult: (r: { items: AiFoodItem[]; notes?: s
   );
 }
 
-function AiResults({ result, onLog }: { result: { items: AiFoodItem[]; notes?: string }; onLog: (foods: { food: Food; qty: number }[]) => void }) {
-  const [rows, setRows] = useState(() => result.items.map((it) => ({ food: aiItemToFood(it), qty: 1, on: true, confidence: it.confidence })));
-  const total = rows.filter((r) => r.on).reduce((a, r) => a + (foodNutrients(r.food, 0, r.qty).calories || 0), 0);
+type AiRow = { food: Food; servingIdx: number; qty: number; on: boolean; confidence?: string };
+const STEP = { g: 10, oz: 0.5 } as const;
+
+function AiResults({
+  result,
+  date,
+  meal,
+  onLog,
+}: {
+  result: { items: AiFoodItem[]; notes?: string };
+  date: string;
+  meal: Meal;
+  onLog: (foods: { food: Food; servingIdx: number; qty: number }[]) => void;
+}) {
+  const [rows, setRows] = useState<AiRow[]>(() => result.items.map((it) => ({ food: withWeightUnits(aiItemToFood(it)), servingIdx: 0, qty: 1, on: true, confidence: it.confidence })));
+  const [editIdx, setEditIdx] = useState<number | null>(null);
+  const patch = (i: number, p: Partial<AiRow>) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const total = rows.filter((r) => r.on).reduce((a, r) => a + (foodNutrients(r.food, r.servingIdx, r.qty).calories || 0), 0);
+  const editing = editIdx == null ? null : rows[editIdx];
   return (
     <div className="flex flex-col gap-3">
       {result.notes && <div className="rounded-xl bg-surface-2 p-3 text-sm text-muted">{result.notes}</div>}
+      <div className="text-xs text-muted">Tap a food to change its amount (servings, grams or ounces) or fix its calories and macros.</div>
       {rows.map((r, i) => {
-        const n = foodNutrients(r.food, 0, r.qty);
+        const n = foodNutrients(r.food, r.servingIdx, r.qty);
+        const unit = r.food.servings[r.servingIdx]?.unit;
+        const step = unit ? STEP[unit] : 0.25;
         return (
           <div key={r.food.id} className={cn('rounded-xl border p-3', r.on ? 'border-line bg-surface' : 'border-line/50 opacity-50')}>
             <div className="flex items-start gap-3">
               <button
-                onClick={() => setRows(rows.map((x, j) => (j === i ? { ...x, on: !x.on } : x)))}
+                onClick={() => patch(i, { on: !r.on })}
                 className={cn('mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border', r.on ? 'border-accent bg-accent text-accent-ink' : 'border-line')}
                 aria-label="Include"
               >
                 {r.on && <Check className="size-4" />}
               </button>
-              <div className="min-w-0 flex-1">
-                <input
-                  value={r.food.name}
-                  onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, food: { ...x.food, name: e.target.value } } : x)))}
-                  className="w-full bg-transparent font-medium outline-none"
-                />
+              <button className="min-w-0 flex-1 text-left" onClick={() => setEditIdx(i)}>
+                <div className="flex items-center gap-1.5 font-medium">
+                  <span className="truncate">{r.food.name}</span>
+                  <Pencil className="size-3.5 shrink-0 text-muted" />
+                </div>
                 <div className="text-xs text-muted">
-                  {r.food.servings[0]?.label}
+                  {amountText(r.food, r.servingIdx, r.qty)}
                   {r.confidence && r.confidence !== 'high' && <span className="text-carbs"> · {r.confidence} confidence</span>}
                 </div>
                 <div className="mt-1 text-xs text-muted tabular-nums">
                   <b className="text-text">{fmt(n.calories)} kcal</b> · P {fmt(n.protein)} · C {fmt(n.carbs)} · F {fmt(n.fat)}
                 </div>
-              </div>
+              </button>
               <div className="flex items-center gap-1">
-                <button className="size-8 rounded-lg bg-surface-2" onClick={() => setRows(rows.map((x, j) => (j === i ? { ...x, qty: Math.max(0.25, x.qty - 0.25) } : x)))}>
+                <button className="size-8 rounded-lg bg-surface-2" aria-label="Less" onClick={() => patch(i, { qty: Math.max(step, round(r.qty - step, 2)) })}>
                   −
                 </button>
-                <span className="w-9 text-center text-sm tabular-nums">{r.qty}×</span>
-                <button className="size-8 rounded-lg bg-surface-2" onClick={() => setRows(rows.map((x, j) => (j === i ? { ...x, qty: x.qty + 0.25 } : x)))}>
+                <span className="w-11 text-center text-sm tabular-nums">{unit ? `${round(r.qty, 1)}${unit}` : `${r.qty}×`}</span>
+                <button className="size-8 rounded-lg bg-surface-2" aria-label="More" onClick={() => patch(i, { qty: round(r.qty + step, 2) })}>
                   +
                 </button>
               </div>
@@ -485,9 +507,18 @@ function AiResults({ result, onLog }: { result: { items: AiFoodItem[]; notes?: s
           </div>
         );
       })}
-      <Button size="lg" disabled={!rows.some((r) => r.on)} onClick={() => onLog(rows.filter((r) => r.on).map((r) => ({ food: r.food, qty: r.qty })))}>
+      <Button size="lg" disabled={!rows.some((r) => r.on)} onClick={() => onLog(rows.filter((r) => r.on).map((r) => ({ food: r.food, servingIdx: r.servingIdx, qty: r.qty })))}>
         Log {fmt(total)} kcal
       </Button>
+      <FoodDetailSheet
+        open={editing != null}
+        food={editing?.food ?? null}
+        initial={editing ? { servingIdx: editing.servingIdx, qty: editing.qty } : undefined}
+        date={date}
+        meal={meal}
+        onClose={() => setEditIdx(null)}
+        onApply={(v) => editIdx != null && patch(editIdx, { ...v, on: true })}
+      />
     </div>
   );
 }

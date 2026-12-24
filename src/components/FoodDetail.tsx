@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Trash2, Star } from 'lucide-react';
-import type { Food, Meal } from '../lib/types';
+import { Trash2, Star, Pencil, Check } from 'lucide-react';
+import type { Food, Meal, NutrientKey, Serving } from '../lib/types';
 import { MEALS, NUTRIENTS } from '../lib/types';
-import { fmt, foodNutrients, cn } from '../lib/utils';
+import { amountText, canWeigh, convertQty, fmt, foodNutrients, cn, round, setNutrientAt, withWeightUnits } from '../lib/utils';
 import { useStore } from '../store/store';
-import { Button, Field, NumInput, Select, Sheet, toast } from './ui';
+import { Button, Field, Input, NumInput, Select, Sheet, toast } from './ui';
 
 export const SOURCE_LABEL: Record<string, string> = {
   usda: 'USDA',
@@ -32,6 +32,8 @@ export function NutritionTable({ n, showAll }: { n: ReturnType<typeof foodNutrie
   );
 }
 
+export type FoodAmount = { food: Food; servingIdx: number; qty: number };
+
 export function FoodDetailSheet(props: {
   open: boolean;
   onClose: () => void;
@@ -40,100 +42,189 @@ export function FoodDetailSheet(props: {
   meal: Meal;
   /** when editing an existing log entry */
   entry?: { id: string; servingIdx: number; qty: number; meal: Meal };
+  /** starting amount when not editing an entry */
+  initial?: { servingIdx: number; qty: number };
   onLogged?: () => void;
+  /** when set, the sheet edits the food and amount and hands them back instead of logging */
+  onApply?: (r: FoodAmount) => void;
 }) {
+  const title = props.onApply ? 'Adjust food' : props.entry ? 'Edit entry' : 'Add food';
   return (
-    <Sheet open={props.open && !!props.food} onClose={props.onClose} title={props.entry ? 'Edit entry' : 'Add food'}>
+    <Sheet open={props.open && !!props.food} onClose={props.onClose} title={title}>
       {props.food && <FoodDetailBody key={props.food.id + (props.entry?.id || '')} {...props} food={props.food} />}
     </Sheet>
   );
 }
 
+const defaultQty = (s?: Serving) => (s?.unit === 'g' ? 100 : s?.unit === 'oz' ? 4 : 1);
+const PRESETS = { g: [50, 100, 150, 200], oz: [1, 2, 4, 8], serving: [0.5, 1, 1.5, 2] };
+
 function FoodDetailBody({
-  food,
+  food: initialFood,
   date,
   meal: initialMeal,
   entry,
+  initial,
   onClose,
   onLogged,
+  onApply,
 }: {
   food: Food;
   date: string;
   meal: Meal;
   entry?: { id: string; servingIdx: number; qty: number; meal: Meal };
+  initial?: { servingIdx: number; qty: number };
   onClose: () => void;
   onLogged?: () => void;
+  onApply?: (r: FoodAmount) => void;
 }) {
   const { addEntry, updateEntry, removeEntry, saveCustomFood, customFoods } = useStore();
-  const [servingIdx, setServingIdx] = useState(entry?.servingIdx ?? 0);
-  const [qty, setQty] = useState<number | null>(entry?.qty ?? 1);
+  const [food, setFood] = useState(() => withWeightUnits(initialFood));
+  const [servingIdx, setServingIdx] = useState(entry?.servingIdx ?? initial?.servingIdx ?? 0);
+  const [qty, setQty] = useState<number | null>(entry?.qty ?? initial?.qty ?? 1);
   const [meal, setMeal] = useState<Meal>(entry?.meal ?? initialMeal);
   const [showAll, setShowAll] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [edited, setEdited] = useState(false);
   const n = useMemo(() => foodNutrients(food, servingIdx, qty || 0), [food, servingIdx, qty]);
   const isSaved = customFoods.some((f) => f.id === food.id);
+  const serving = food.servings[servingIdx] ?? food.servings[0];
+  const unit = serving?.unit;
+  const presets = PRESETS[unit ?? 'serving'];
+
+  const changeServing = (idx: number) => {
+    setQty(qty ? convertQty(food, servingIdx, idx, qty) : defaultQty(food.servings[idx]));
+    setServingIdx(idx);
+  };
+  const setNutrient = (key: NutrientKey, v: number | null) => {
+    if (!qty) return;
+    setFood((f) => setNutrientAt(f, servingIdx, qty, key, v));
+    setEdited(true);
+  };
+  /** Keep a saved copy in My Foods in step with edits made here. */
+  const syncSaved = () => {
+    if (edited && isSaved) saveCustomFood(food);
+  };
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <div className="text-lg leading-tight font-semibold">{food.name}</div>
-        <div className="text-sm text-muted">
-          {[food.brand, SOURCE_LABEL[food.source]].filter(Boolean).join(' · ')}
-        </div>
-      </div>
-      <div className="grid grid-cols-4 gap-2 text-center">
-        {[
-          ['Calories', n.calories, 'var(--color-accent)', ''],
-          ['Protein', n.protein, 'var(--color-protein)', 'g'],
-          ['Carbs', n.carbs, 'var(--color-carbs)', 'g'],
-          ['Fat', n.fat, 'var(--color-fat)', 'g'],
-        ].map(([label, v, color, unit]) => (
-          <div key={label as string} className="rounded-xl bg-surface-2 py-2">
-            <div className="text-lg font-bold tabular-nums" style={{ color: color as string }}>
-              {fmt(v as number)}
-              {unit}
-            </div>
-            <div className="text-[11px] text-muted">{label as string}</div>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          {editing ? (
+            <Input
+              value={food.name}
+              onChange={(e) => {
+                setFood({ ...food, name: e.target.value });
+                setEdited(true);
+              }}
+              aria-label="Food name"
+            />
+          ) : (
+            <div className="text-lg leading-tight font-semibold">{food.name}</div>
+          )}
+          <div className="mt-0.5 text-sm text-muted">
+            {[food.brand, SOURCE_LABEL[food.source], edited && 'edited'].filter(Boolean).join(' · ')}
           </div>
-        ))}
+        </div>
+        <Button variant="secondary" size="sm" onClick={() => setEditing(!editing)} aria-pressed={editing}>
+          {editing ? <Check className="size-4" /> : <Pencil className="size-4" />}
+          {editing ? 'Done' : 'Edit'}
+        </Button>
       </div>
-      <div className="grid grid-cols-[1fr_6rem] gap-3">
+
+      <div className="grid grid-cols-[1fr_6.5rem] gap-3">
         <Field label="Serving">
-          <Select value={servingIdx} onChange={(e) => setServingIdx(Number(e.target.value))}>
+          <Select value={servingIdx} onChange={(e) => changeServing(Number(e.target.value))}>
             {food.servings.map((s, i) => (
               <option key={i} value={i}>
-                {s.label}
+                {s.unit === 'g' ? 'Grams (g)' : s.unit === 'oz' ? 'Ounces (oz)' : s.label}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Amount">
+        <Field label={unit ? `Amount (${unit})` : 'Amount'}>
           <NumInput value={qty} onChange={setQty} />
         </Field>
       </div>
       <div className="flex gap-2">
-        {[0.5, 1, 1.5, 2].map((q) => (
+        {presets.map((q) => (
           <button key={q} onClick={() => setQty(q)} className={cn('min-h-9 flex-1 rounded-lg border text-sm', qty === q ? 'border-accent text-accent' : 'border-line text-muted')}>
-            {q}×
+            {unit ? `${q} ${unit}` : `${q}×`}
           </button>
         ))}
       </div>
-      <Field label="Meal">
-        <Select value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>
-          {MEALS.map((m) => (
-            <option key={m.key} value={m.key}>
-              {m.label}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <div>
-        <button className="mb-2 text-sm text-accent" onClick={() => setShowAll(!showAll)}>
-          {showAll ? 'Hide' : 'Show'} all nutrients
-        </button>
-        <NutritionTable n={n} showAll={showAll} />
-      </div>
+      {!canWeigh(food) && !editing && <div className="-mt-2 text-xs text-muted">This food has no serving weight, so it can't be measured in grams or ounces.</div>}
+
+      {editing ? (
+        <div className="flex flex-col gap-3 rounded-2xl border border-accent/40 p-3">
+          <div className="text-sm text-muted">
+            Nutrition for <b className="text-text">{qty ? amountText(food, servingIdx, qty) : 'this amount'}</b>
+            {!qty && <span className="text-carbs"> · enter an amount first</span>}
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {NUTRIENTS.filter((m) => showAll || m.group === 'macro').map((m) => (
+              <Field key={m.key} label={`${m.label} (${m.unit})`}>
+                <NumInput value={n[m.key] == null ? null : round(n[m.key]!, m.unit === 'g' || m.unit === 'µg' ? 1 : 0)} onChange={(v) => setNutrient(m.key, v)} disabled={!qty} />
+              </Field>
+            ))}
+          </div>
+          <button className="text-left text-sm text-accent" onClick={() => setShowAll(!showAll)}>
+            {showAll ? 'Fewer' : 'More'} nutrients
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-4 gap-2 text-center">
+            {[
+              ['Calories', n.calories, 'var(--color-accent)', ''],
+              ['Protein', n.protein, 'var(--color-protein)', 'g'],
+              ['Carbs', n.carbs, 'var(--color-carbs)', 'g'],
+              ['Fat', n.fat, 'var(--color-fat)', 'g'],
+            ].map(([label, v, color, u]) => (
+              <button key={label as string} onClick={() => setEditing(true)} className="rounded-xl bg-surface-2 py-2" aria-label={`Edit ${label}`}>
+                <div className="text-lg font-bold tabular-nums" style={{ color: color as string }}>
+                  {fmt(v as number)}
+                  {u}
+                </div>
+                <div className="text-[11px] text-muted">{label as string}</div>
+              </button>
+            ))}
+          </div>
+          <div>
+            <button className="mb-2 text-sm text-accent" onClick={() => setShowAll(!showAll)}>
+              {showAll ? 'Hide' : 'Show'} all nutrients
+            </button>
+            <NutritionTable n={n} showAll={showAll} />
+          </div>
+        </>
+      )}
+
+      {!onApply && (
+        <Field label="Meal">
+          <Select value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>
+            {MEALS.map((m) => (
+              <option key={m.key} value={m.key}>
+                {m.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
+
       <div className="flex gap-2">
-        {entry ? (
+        {onApply ? (
+          <Button
+            className="flex-1"
+            onClick={() => {
+              if (!qty) return;
+              syncSaved();
+              onApply({ food, servingIdx, qty });
+              onClose();
+            }}
+          >
+            Save changes
+          </Button>
+        ) : entry ? (
           <>
             <Button
               variant="danger"
@@ -148,7 +239,8 @@ function FoodDetailBody({
               className="flex-1"
               onClick={() => {
                 if (!qty) return;
-                updateEntry(entry.id, { servingIdx, qty, meal });
+                syncSaved();
+                updateEntry(entry.id, { food, servingIdx, qty, meal });
                 onClose();
               }}
             >
@@ -173,6 +265,7 @@ function FoodDetailBody({
               className="flex-1"
               onClick={() => {
                 if (!qty) return;
+                syncSaved();
                 addEntry({ date, meal, food, servingIdx, qty });
                 toast(`Added ${food.name}`, 'success');
                 onLogged?.();
