@@ -3,10 +3,11 @@ import { Camera, ScanBarcode, Search, Sparkles, Zap, PlusCircle, FileText, Image
 import type { Food, Meal, Nutrients } from '../lib/types';
 import { MEALS, NUTRIENTS } from '../lib/types';
 import { ai, lookupBarcode, searchFoods, type AiFoodItem } from '../lib/api';
-import { aiItemToFood, amountText, cn, fmt, foodNutrients, imageToBase64, round, uid, withWeightUnits } from '../lib/utils';
+import { aiItemToFood, amountText, cn, fmt, foodNutrients, imageToBase64, round, todayStr, uid, withWeightUnits } from '../lib/utils';
 import { useStore } from '../store/store';
 const BarcodeScanner = lazy(() => import('./BarcodeScanner').then((m) => ({ default: m.BarcodeScanner })));
 import { FoodDetailSheet, SOURCE_LABEL } from './FoodDetail';
+import { dayLabel } from './DayPicker';
 import { Button, Field, Input, NumInput, Segmented, Sheet, Spinner, toast, errMsg, Select } from './ui';
 
 export type AddMode = 'home' | 'barcode' | 'photo' | 'label' | 'text' | 'quick' | 'create';
@@ -56,6 +57,7 @@ function AddFoodBody({ date, initialMeal, initialMode, onClose }: { date: string
           ))}
         </Select>
       </div>
+      {date !== todayStr() && <div className="-mt-2 text-sm text-accent">Logging to {dayLabel(date, true)}</div>}
 
       {aiItems ? (
         <AiResults

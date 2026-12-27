@@ -2,9 +2,11 @@ import { useMemo, useState } from 'react';
 import { Trash2, Star, Pencil, Check } from 'lucide-react';
 import type { Food, Meal, NutrientKey, Serving } from '../lib/types';
 import { MEALS, NUTRIENTS } from '../lib/types';
-import { amountText, canWeigh, convertQty, fmt, foodNutrients, cn, round, setNutrientAt, withWeightUnits } from '../lib/utils';
+import { amountText, canWeigh, convertQty, fmt, foodNutrients, cn, round, setNutrientAt, todayStr, withWeightUnits } from '../lib/utils';
 import { useStore } from '../store/store';
 import { Button, Field, Input, NumInput, Select, Sheet, toast } from './ui';
+import { dayLabel, isDateStr } from './DayPicker';
+import { format, parseISO } from 'date-fns';
 
 export const SOURCE_LABEL: Record<string, string> = {
   usda: 'USDA',
@@ -83,6 +85,7 @@ function FoodDetailBody({
   const [servingIdx, setServingIdx] = useState(entry?.servingIdx ?? initial?.servingIdx ?? 0);
   const [qty, setQty] = useState<number | null>(entry?.qty ?? initial?.qty ?? 1);
   const [meal, setMeal] = useState<Meal>(entry?.meal ?? initialMeal);
+  const [day, setDay] = useState(date);
   const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState(false);
   const [edited, setEdited] = useState(false);
@@ -200,15 +203,20 @@ function FoodDetailBody({
       )}
 
       {!onApply && (
-        <Field label="Meal">
-          <Select value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>
-            {MEALS.map((m) => (
-              <option key={m.key} value={m.key}>
-                {m.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Meal">
+            <Select value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>
+              {MEALS.map((m) => (
+                <option key={m.key} value={m.key}>
+                  {m.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Day">
+            <Input type="date" value={day} onChange={(e) => isDateStr(e.target.value) && setDay(e.target.value)} aria-label="Day" />
+          </Field>
+        </div>
       )}
 
       <div className="flex gap-2">
@@ -240,7 +248,8 @@ function FoodDetailBody({
               onClick={() => {
                 if (!qty) return;
                 syncSaved();
-                updateEntry(entry.id, { food, servingIdx, qty, meal });
+                updateEntry(entry.id, { food, servingIdx, qty, meal, date: day });
+                if (day !== date) toast(`Moved to ${dayLabel(day)}`, 'success');
                 onClose();
               }}
             >
@@ -266,13 +275,14 @@ function FoodDetailBody({
               onClick={() => {
                 if (!qty) return;
                 syncSaved();
-                addEntry({ date, meal, food, servingIdx, qty });
-                toast(`Added ${food.name}`, 'success');
+                addEntry({ date: day, meal, food, servingIdx, qty });
+                toast(`Added ${food.name}${day !== todayStr() ? ` to ${dayLabel(day)}` : ''}`, 'success');
                 onLogged?.();
                 onClose();
               }}
             >
               Add to {MEALS.find((m) => m.key === meal)?.label}
+              {day !== todayStr() && ` · ${format(parseISO(day), 'MMM d')}`}
             </Button>
           </>
         )}
