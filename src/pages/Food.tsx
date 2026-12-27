@@ -10,6 +10,7 @@ import { AddFoodSheet, type AddMode } from '../components/AddFood';
 import { FoodDetailSheet } from '../components/FoodDetail';
 import { MacroSummary } from '../components/MacroSummary';
 import { WaterCard } from '../components/WaterCard';
+import { targetsOn } from '../lib/energy';
 import { DateNav, HistorySheet, WeekStrip, dayLabel, isDateStr, useDailyCalories } from '../components/DayPicker';
 import { Bar, Button, Card, IconButton, Input, PageHeader, Sheet, toast } from '../components/ui';
 
@@ -53,7 +54,8 @@ export default function Food() {
     const mode = params.get('add') as AddMode | null;
     if (mode) {
       const h = new Date().getHours();
-      const meal: Meal = h < 10 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snacks';
+      const asked = params.get('meal') as Meal | null;
+      const meal: Meal = asked && MEALS.some((m) => m.key === asked) ? asked : h < 10 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snacks';
       setAdd({ meal, mode });
       setParams(isDateStr(dateParam) ? { date: dateParam } : {}, { replace: true });
     }
@@ -62,7 +64,8 @@ export default function Food() {
   const dayEntries = useMemo(() => log.filter((e) => e.date === date).sort((a, b) => a.createdAt - b.createdAt), [log, date]);
   const totals = useMemo(() => sumEntries(dayEntries), [dayEntries]);
   const isToday = date === todayStr();
-  const micro = microTargets(profile);
+  const dayTargets = targetsOn(profile, date);
+  const micro = microTargets({ ...profile, targets: dayTargets });
 
   return (
     <>
@@ -78,7 +81,7 @@ export default function Food() {
         }
       />
       <div className="flex flex-col gap-4 px-4 pt-4">
-        <WeekStrip date={date} onChange={setDate} calories={dailyCalories} target={profile.targets.calories} />
+        <WeekStrip date={date} onChange={setDate} calories={dailyCalories} targetFor={(d) => targetsOn(profile, d).calories} />
         {!isToday && (
           <div className="-mt-1 flex items-center justify-between rounded-xl bg-accent/10 px-3 py-2 text-sm">
             <span>
@@ -90,7 +93,7 @@ export default function Food() {
           </div>
         )}
         <Card>
-          <MacroSummary totals={totals} targets={profile.targets} size={118} />
+          <MacroSummary totals={totals} targets={dayTargets} size={118} />
           <button className="mt-3 text-sm text-accent" onClick={() => setShowMicros(!showMicros)}>
             {showMicros ? 'Hide' : 'Show'} fiber, vitamins & minerals
           </button>
@@ -158,7 +161,7 @@ export default function Food() {
         <WaterCard date={date} />
       </div>
 
-      <HistorySheet open={history} onClose={() => setHistory(false)} log={log} water={water} targets={profile.targets} onPick={setDate} />
+      <HistorySheet open={history} onClose={() => setHistory(false)} log={log} water={water} targetsFor={(d) => targetsOn(profile, d)} onPick={setDate} />
       <AddFoodSheet open={!!add} onClose={() => setAdd(null)} date={date} meal={add?.meal || 'snacks'} initialMode={add?.mode} />
       <FoodDetailSheet
         open={!!edit}

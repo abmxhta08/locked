@@ -11,6 +11,8 @@ import { Button, Card, IconButton, NumInput, PageHeader, Sheet, toast } from '..
 import { MacroSummary } from '../components/MacroSummary';
 import { SessionIcon } from '../components/SessionIcon';
 import { WaterCard } from '../components/WaterCard';
+import { CheckInCard } from '../components/CheckIn';
+import { MealNudge } from '../components/MealNudge';
 
 export default function Today() {
   const nav = useNavigate();
@@ -38,6 +40,7 @@ export default function Today() {
     }
     return n;
   }, [log]);
+  const loggedToday = log.some((e) => e.date === today);
   const latest = weights[weights.length - 1];
   const u = profile.units;
   const hour = new Date().getHours();
@@ -74,12 +77,15 @@ export default function Today() {
           <Card className="border-danger/40 text-sm text-red-200">Cloud sync problem: {sync.error}</Card>
         )}
 
+        <CheckInCard />
+        <MealNudge today={today} />
+
         <Card onClick={() => nav('/food')}>
           <div className="mb-3 flex items-center justify-between">
             <div className="font-semibold">Nutrition</div>
             {streak > 0 && (
               <div className="flex items-center gap-1 text-sm text-carbs">
-                <Flame className="size-4" /> {streak}-day streak
+                <Flame className="size-4" /> {streak}-day streak{loggedToday ? '' : ' · log today to keep it'}
               </div>
             )}
           </div>

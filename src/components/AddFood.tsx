@@ -1,16 +1,18 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, ScanBarcode, Search, Sparkles, Zap, PlusCircle, FileText, ImagePlus, ChevronLeft, Check, Trash2, Pencil, BookOpen } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { subDays } from 'date-fns';
+import { Camera, ScanBarcode, Search, Sparkles, Zap, PlusCircle, FileText, ImagePlus, ChevronLeft, Check, Trash2, Pencil, BookOpen, ChefHat } from 'lucide-react';
 import type { Food, Meal, Nutrients } from '../lib/types';
 import { MEALS, NUTRIENTS } from '../lib/types';
 import { ai, lookupBarcode, searchFoods, type AiFoodItem } from '../lib/api';
-import { aiItemToFood, amountText, cn, foodSources, fmt, foodNutrients, imageToBase64, round, todayStr, uid, withWeightUnits } from '../lib/utils';
+import { aiItemToFood, amountText, cn, dateStr, foodSources, normName, fmt, foodNutrients, imageToBase64, round, todayStr, uid, withWeightUnits } from '../lib/utils';
 import { useStore } from '../store/store';
 const BarcodeScanner = lazy(() => import('./BarcodeScanner').then((m) => ({ default: m.BarcodeScanner })));
 import { FoodDetailSheet, sourceLabel } from './FoodDetail';
 import { dayLabel } from './DayPicker';
+import { RecipeBuilder } from './RecipeBuilder';
 import { Button, Field, Input, NumInput, Segmented, Sheet, Spinner, toast, errMsg, Select } from './ui';
 
-export type AddMode = 'home' | 'barcode' | 'photo' | 'label' | 'text' | 'quick' | 'create';
+export type AddMode = 'home' | 'barcode' | 'photo' | 'label' | 'text' | 'quick' | 'create' | 'recipe';
 
 export function ensureAiConsent(): boolean {
   const s = useStore.getState();
@@ -33,11 +35,14 @@ export function AddFoodSheet({ open, onClose, date, meal: initialMeal, initialMo
 function AddFoodBody({ date, initialMeal, initialMode, onClose }: { date: string; initialMeal: Meal; initialMode: AddMode; onClose: () => void }) {
   const [mode, setMode] = useState<AddMode>(initialMode);
   const [meal, setMeal] = useState<Meal>(initialMeal);
-  const [detail, setDetail] = useState<Food | null>(null);
+  const [detailState, setDetailState] = useState<{ food: Food; initial?: { servingIdx: number; qty: number } } | null>(null);
+  const setDetail = (food: Food | null, initial?: { servingIdx: number; qty: number }) => setDetailState(food ? { food, initial } : null);
   const [aiItems, setAiItems] = useState<{ items: AiFoodItem[] } | null>(null);
+  const [recipeEdit, setRecipeEdit] = useState<Food | undefined>();
 
   const back = () => {
     setAiItems(null);
+    setRecipeEdit(undefined);
     setMode('home');
   };
 
@@ -73,8 +78,13 @@ function AddFoodBody({ date, initialMeal, initialMode, onClose }: { date: string
         />
       ) : mode === 'home' ? (
         <Home
+          meal={meal}
           setMode={setMode}
           onPick={setDetail}
+          onEditRecipe={(f) => {
+            setRecipeEdit(f);
+            setMode('recipe');
+          }}
           onAi={async (q) => {
             if (!ensureAiConsent()) return;
             try {
@@ -102,16 +112,67 @@ function AddFoodBody({ date, initialMeal, initialMode, onClose }: { date: string
         <TextMode onResult={setAiItems} />
       ) : mode === 'quick' ? (
         <QuickAdd date={date} meal={meal} onDone={onClose} />
+      ) : mode === 'recipe' ? (
+        <RecipeBuilder
+          initial={recipeEdit}
+          onSaved={(f) => {
+            setRecipeEdit(undefined);
+            setMode('home');
+            setDetail(f);
+          }}
+        />
       ) : (
         <CreateFood onCreated={setDetail} />
       )}
 
-      <FoodDetailSheet open={!!detail} food={detail} date={date} meal={meal} onClose={() => setDetail(null)} onLogged={onClose} />
+      <FoodDetailSheet open={!!detailState} food={detailState?.food ?? null} initial={detailState?.initial} date={date} meal={meal} onClose={() => setDetail(null)} onLogged={onClose} />
     </div>
   );
 }
 
-function Home({ setMode, onPick, onLogSaved, onAi }: { setMode: (m: AddMode) => void; onPick: (f: Food) => void; onLogSaved: (id: string) => void; onAi: (q: string) => Promise<void> }) {
+type RecentItem = { food: Food; servingIdx?: number; qty?: number };
+
+/** Foods from the last 60 days, the ones usually eaten at this meal first, each with the amount used last time. */
+function useRecentForMeal(meal: Meal): RecentItem[] {
+  const log = useStore((s) => s.log);
+  const recentFoods = useStore((s) => s.recentFoods);
+  return useMemo(() => {
+    const cutoff = dateStr(subDays(new Date(), 60));
+    const map = new Map<string, RecentItem & { inMeal: number; total: number; last: number }>();
+    for (const e of log) {
+      if (e.date < cutoff || e.food.source === 'quick') continue;
+      const key = normName(e.food.name + (e.food.brand || ''));
+      const cur = map.get(key);
+      if (!cur) {
+        map.set(key, { food: e.food, servingIdx: e.servingIdx, qty: e.qty, inMeal: e.meal === meal ? 1 : 0, total: 1, last: e.createdAt });
+        continue;
+      }
+      cur.total++;
+      if (e.meal === meal) cur.inMeal++;
+      if (e.createdAt > cur.last) Object.assign(cur, { food: e.food, servingIdx: e.servingIdx, qty: e.qty, last: e.createdAt });
+    }
+    const ranked = [...map.values()].sort((a, b) => b.inMeal * 3 + b.total - (a.inMeal * 3 + a.total) || b.last - a.last);
+    const rest = recentFoods.filter((f) => !map.has(normName(f.name + (f.brand || '')))).map((food) => ({ food }));
+    return [...ranked, ...rest].slice(0, 50);
+  }, [log, recentFoods, meal]);
+}
+
+function Home({
+  meal,
+  setMode,
+  onPick,
+  onEditRecipe,
+  onLogSaved,
+  onAi,
+}: {
+  meal: Meal;
+  setMode: (m: AddMode) => void;
+  onPick: (f: Food, initial?: { servingIdx: number; qty: number }) => void;
+  onEditRecipe: (f?: Food) => void;
+  onLogSaved: (id: string) => void;
+  onAi: (q: string) => Promise<void>;
+}) {
+  const recent = useRecentForMeal(meal);
   const [aiBusy, setAiBusy] = useState(false);
   const [q, setQ] = useState('');
   const [tab, setTab] = useState<'recent' | 'mine' | 'meals'>('recent');
@@ -204,20 +265,40 @@ function Home({ setMode, onPick, onLogSaved, onAi }: { setMode: (m: AddMode) => 
               { value: 'meals', label: 'Saved meals' },
             ]}
           />
-          {tab === 'recent' && (recentFoods.length ? recentFoods.map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} />) : <Hint>No recent foods</Hint>)}
-          {tab === 'mine' &&
-            (customFoods.length ? (
-              customFoods.map((f) => (
+          {tab === 'recent' &&
+            (recent.length ? (
+              recent.map((r) => (
                 <FoodRow
-                  key={f.id}
-                  food={f}
-                  onClick={() => onPick(f)}
-                  onDelete={() => confirm(`Delete ${f.name}?`) && useStore.getState().removeCustomFood(f.id)}
+                  key={r.food.id}
+                  food={r.food}
+                  servingIdx={r.servingIdx}
+                  qty={r.qty}
+                  onClick={() => onPick(r.food, r.servingIdx != null && r.qty != null ? { servingIdx: r.servingIdx, qty: r.qty } : undefined)}
                 />
               ))
             ) : (
-              <Hint>No saved foods</Hint>
+              <Hint>No recent foods</Hint>
             ))}
+          {tab === 'mine' && (
+            <>
+              <button onClick={() => onEditRecipe(undefined)} className="flex items-center gap-2 border-b border-line/60 py-2.5 text-left font-medium text-accent">
+                <ChefHat className="size-5" /> New recipe
+              </button>
+              {customFoods.length ? (
+                customFoods.map((f) => (
+                  <FoodRow
+                    key={f.id}
+                    food={f}
+                    onClick={() => onPick(f)}
+                    onEdit={f.recipe ? () => onEditRecipe(f) : undefined}
+                    onDelete={() => confirm(`Delete ${f.name}?`) && useStore.getState().removeCustomFood(f.id)}
+                  />
+                ))
+              ) : (
+                <Hint>No saved foods</Hint>
+              )}
+            </>
+          )}
           {tab === 'meals' && <SavedMeals onLog={onLogSaved} />}
         </>
       )}
@@ -227,14 +308,30 @@ function Home({ setMode, onPick, onLogSaved, onAi }: { setMode: (m: AddMode) => 
 
 const Hint = ({ children }: { children: React.ReactNode }) => <div className="py-6 text-center text-sm text-muted">{children}</div>;
 
-function FoodRow({ food, onClick, onDelete }: { food: Food; onClick: () => void; onDelete?: () => void }) {
-  const n = foodNutrients(food, 0, 1);
+function FoodRow({
+  food,
+  servingIdx,
+  qty,
+  onClick,
+  onEdit,
+  onDelete,
+}: {
+  food: Food;
+  /** amount used last time; shown and counted instead of one serving */
+  servingIdx?: number;
+  qty?: number;
+  onClick: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
+}) {
+  const last = servingIdx != null && qty != null;
+  const n = foodNutrients(food, last ? servingIdx : 0, last ? qty : 1);
   return (
     <div className="flex items-center gap-2 border-b border-line/60 py-2.5">
       <button onClick={onClick} className="min-w-0 flex-1 text-left">
         <div className="truncate font-medium">{food.name}</div>
         <div className="truncate text-xs text-muted">
-          {[food.brand, food.servings[0]?.label, sourceLabel(food)].filter(Boolean).join(' · ')}
+          {[food.brand, last ? amountText(food, servingIdx, qty) : food.servings[0]?.label, sourceLabel(food)].filter(Boolean).join(' · ')}
         </div>
       </button>
       <div className="text-right text-sm">
@@ -243,6 +340,11 @@ function FoodRow({ food, onClick, onDelete }: { food: Food; onClick: () => void;
           P{fmt(n.protein)} C{fmt(n.carbs)} F{fmt(n.fat)}
         </div>
       </div>
+      {onEdit && (
+        <button onClick={onEdit} className="p-2 text-muted" aria-label={`Edit ${food.name}`}>
+          <Pencil className="size-4" />
+        </button>
+      )}
       {onDelete && (
         <button onClick={onDelete} className="p-2 text-muted" aria-label="Delete">
           <Trash2 className="size-4" />
@@ -459,16 +561,19 @@ function SourceLine({ food }: { food: Food }) {
 type AiRow = { food: Food; servingIdx: number; qty: number; on: boolean };
 const STEP = { g: 10, oz: 0.5 } as const;
 
-function AiResults({
+export function AiResults({
   result,
   date,
   meal,
   onLog,
+  compact,
 }: {
   result: { items: AiFoodItem[] };
   date: string;
   meal: Meal;
-  onLog: (foods: { food: Food; servingIdx: number; qty: number }[]) => void;
+  onLog: (foods: { food: Food; servingIdx: number; qty: number; kcal: number }[]) => void;
+  /** smaller layout for use inside a chat message */
+  compact?: boolean;
 }) {
   const [rows, setRows] = useState<AiRow[]>(() => result.items.map((it) => ({ food: withWeightUnits(aiItemToFood(it)), servingIdx: 0, qty: 1, on: true })));
   const [editIdx, setEditIdx] = useState<number | null>(null);
@@ -505,11 +610,11 @@ function AiResults({
                 <SourceLine food={r.food} />
               </button>
               <div className="flex items-center gap-1">
-                <button className="size-8 rounded-lg bg-surface-2" aria-label="Less" onClick={() => patch(i, { qty: Math.max(step, round(r.qty - step, 2)) })}>
+                <button className={cn('rounded-lg bg-surface-2', compact ? 'size-7' : 'size-8')} aria-label="Less" onClick={() => patch(i, { qty: Math.max(step, round(r.qty - step, 2)) })}>
                   −
                 </button>
                 <span className="w-11 text-center text-sm tabular-nums">{unit ? `${round(r.qty, 1)}${unit}` : `${r.qty}×`}</span>
-                <button className="size-8 rounded-lg bg-surface-2" aria-label="More" onClick={() => patch(i, { qty: round(r.qty + step, 2) })}>
+                <button className={cn('rounded-lg bg-surface-2', compact ? 'size-7' : 'size-8')} aria-label="More" onClick={() => patch(i, { qty: round(r.qty + step, 2) })}>
                   +
                 </button>
               </div>
@@ -517,7 +622,11 @@ function AiResults({
           </div>
         );
       })}
-      <Button size="lg" disabled={!rows.some((r) => r.on)} onClick={() => onLog(rows.filter((r) => r.on).map((r) => ({ food: r.food, servingIdx: r.servingIdx, qty: r.qty })))}>
+      <Button
+        size={compact ? 'md' : 'lg'}
+        disabled={!rows.some((r) => r.on)}
+        onClick={() => onLog(rows.filter((r) => r.on).map((r) => ({ food: r.food, servingIdx: r.servingIdx, qty: r.qty, kcal: foodNutrients(r.food, r.servingIdx, r.qty).calories || 0 })))}
+      >
         Log {fmt(total)} kcal
       </Button>
       <FoodDetailSheet

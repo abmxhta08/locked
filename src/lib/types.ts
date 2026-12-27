@@ -40,6 +40,15 @@ export interface Food {
   perServing?: Nutrients;
   servings: Serving[];
   sources?: SourceRef[];
+  /** Set on foods made with the recipe builder, so they can be edited later. */
+  recipe?: Recipe;
+}
+
+export interface Recipe {
+  servings: number;
+  /** Weight of the whole cooked dish, if weighed; otherwise the ingredient weights are added up. */
+  cookedGrams?: number;
+  items: { food: Food; servingIdx: number; qty: number }[];
 }
 
 export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snacks';
@@ -94,6 +103,10 @@ export interface Profile {
   units: Units;
   targets: Targets;
   manualTargets: boolean;
+  /** Maintenance calories measured from the user's own intake and weight trend (weekly check-in). Replaces the formula when set. */
+  adaptiveTdee?: number;
+  /** Targets in effect from each date on, so past days are judged against the goals of that day. */
+  targetHistory?: { from: string; targets: Targets }[];
   experience: 'beginner' | 'intermediate' | 'advanced';
   trainingDays: number;
   equipment: string; // free text, e.g. "Full gym", "Dumbbells at home"
@@ -214,11 +227,24 @@ export interface WeightEntry {
   waistCm?: number;
 }
 
+/** Food the coach offered to log from a chat message. */
+export interface CoachLog {
+  id: string;
+  meal: Meal;
+  date: string;
+  foods: string;
+  status: 'pending' | 'ready' | 'logged' | 'error';
+  items?: Record<string, unknown>[];
+  error?: string;
+  loggedKcal?: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'model';
   text: string;
   at: number;
+  logs?: CoachLog[];
 }
 
 export interface Settings {
@@ -229,4 +255,8 @@ export interface Settings {
   aiConsent: boolean;
   /** Amount the water +/- buttons add, in ml. Default 250 ml (8 oz in imperial). */
   waterStepMl?: number;
+  /** Date of the last weekly check-in (applied or skipped). */
+  lastCheckIn?: string;
+  /** In-app nudges for meals not logged yet. Default on. */
+  mealNudges?: boolean;
 }

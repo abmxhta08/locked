@@ -1,6 +1,6 @@
 import { subDays } from 'date-fns';
 import { useStore } from '../store/store';
-import { amountText, dateStr, e1rm, round, sumEntries, tdee, todayStr, weekStartStr, workoutVolume, durationMin } from './utils';
+import { amountText, dateStr, e1rm, maintenanceKcal, round, sumEntries, todayStr, weekStartStr, workoutVolume, durationMin } from './utils';
 
 /** Compact snapshot of the user's data that the AI coach and planner read. */
 export function buildContext() {
@@ -52,6 +52,7 @@ export function buildContext() {
 
   return {
     today,
+    now: new Date().toTimeString().slice(0, 5),
     weekday: new Date().toLocaleDateString('en-US', { weekday: 'long' }),
     profile: {
       name: p.name || undefined,
@@ -63,7 +64,8 @@ export function buildContext() {
       goal: p.goal,
       targetRateKgPerWeek: p.rateKgPerWeek,
       activity: p.activity,
-      estimatedTdee: round(tdee(p)),
+      maintenanceKcal: round(maintenanceKcal(p)),
+      maintenanceSource: p.adaptiveTdee ? 'measured from their intake and weight trend' : 'Mifflin-St Jeor formula',
       experience: p.experience,
       trainingDaysPerWeek: p.trainingDays,
       equipment: p.equipment,

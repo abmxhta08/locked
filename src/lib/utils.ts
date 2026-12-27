@@ -1,5 +1,5 @@
 import { format, startOfWeek, addDays, parseISO } from 'date-fns';
-import type { Activity, Food, LogEntry, Nutrients, Profile, Serving, SourceRef, Targets, Units, Workout, WorkoutSet } from './types';
+import type { Activity, Food, LogEntry, Nutrients, Profile, Recipe, Serving, SourceRef, Targets, Units, Workout, WorkoutSet } from './types';
 import { NUTRIENTS } from './types';
 
 export const uid = () =>
@@ -64,6 +64,37 @@ export function foodSources(food: Food): SourceRef[] {
   if (food.source === 'custom') return [{ label: 'Entered by you' }];
   if (food.source === 'quick') return [{ label: 'Quick add, entered by you' }];
   return [];
+}
+
+/** Grams in a logged amount, or 0 when the food has no weight. */
+export function amountGrams(food: Food, servingIdx: number, qty: number): number {
+  const s = food.servings[servingIdx] ?? food.servings[0];
+  return s && s.grams > 0 ? s.grams * qty : 0;
+}
+
+/**
+ * Turn a recipe into a loggable food. With weights for every ingredient (or a cooked weight),
+ * it's per 100 g with "1 serving" and "whole recipe" sizes; otherwise per serving.
+ */
+export function recipeToFood(id: string, name: string, recipe: Recipe): Food {
+  const servings = recipe.servings > 0 ? recipe.servings : 1;
+  const total = recipe.items.reduce((acc, it) => addNutrients(acc, foodNutrients(it.food, it.servingIdx, it.qty)), {} as Nutrients);
+  const weights = recipe.items.map((it) => amountGrams(it.food, it.servingIdx, it.qty));
+  const grams = recipe.cookedGrams && recipe.cookedGrams > 0 ? recipe.cookedGrams : weights.every((g) => g > 0) ? weights.reduce((a, b) => a + b, 0) : 0;
+  const sources = [{ label: `Your recipe: ${recipe.items.length} ingredient${recipe.items.length === 1 ? '' : 's'}, ${servings} serving${servings === 1 ? '' : 's'}` }];
+  const base = { id, name: name.trim() || 'Recipe', source: 'recipe' as const, recipe, sources };
+  if (grams > 0) {
+    const per = grams / servings;
+    return {
+      ...base,
+      per100g: scaleNutrients(total, 100 / grams),
+      servings: [
+        { label: `1 serving (${Math.round(per)} g)`, grams: per },
+        { label: `Whole recipe (${Math.round(grams)} g)`, grams },
+      ],
+    };
+  }
+  return { ...base, perServing: scaleNutrients(total, 1 / servings), servings: [{ label: '1 serving', grams: 0 }] };
 }
 
 export const G_PER_OZ = 28.349523125;
@@ -179,8 +210,11 @@ export const bmr = (p: Pick<Profile, 'sex' | 'weightKg' | 'heightCm' | 'age'>) =
 
 export const tdee = (p: Profile) => bmr(p) * ACTIVITY_FACTOR[p.activity];
 
+/** Maintenance calories: measured from the user's data when available, otherwise the formula. */
+export const maintenanceKcal = (p: Profile) => (p.adaptiveTdee && p.adaptiveTdee > 0 ? p.adaptiveTdee : tdee(p));
+
 export function computeTargets(p: Profile): Targets {
-  const maintenance = tdee(p);
+  const maintenance = maintenanceKcal(p);
   // 1 kg of body mass change ≈ 7700 kcal
   let calories = maintenance;
   if (p.goal === 'lose') calories = maintenance - (p.rateKgPerWeek * 7700) / 7;

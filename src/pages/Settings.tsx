@@ -120,6 +120,13 @@ export default function Settings() {
           </Field>
         </Section>
 
+        <Section title="Reminders">
+          <label className="flex items-center gap-3">
+            <input type="checkbox" checked={settings.mealNudges ?? true} onChange={(e) => setSettings({ mealNudges: e.target.checked })} className="size-5 accent-[var(--color-accent)]" />
+            Meals not logged yet
+          </label>
+        </Section>
+
         <Section title="Account & data">
           <div className="flex flex-col gap-3">
             {supabase ? (

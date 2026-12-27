@@ -6,6 +6,7 @@ import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianG
 import { useStore } from '../store/store';
 import { dateStr, fmt, kgToDisplay, round, sumEntries, wUnit, workoutVolume } from '../lib/utils';
 import { Card, IconButton, PageHeader, Segmented } from '../components/ui';
+import { EnergyCard } from '../components/CheckIn';
 
 const axis = { tick: { fill: '#8a93a3', fontSize: 11 }, tickLine: false, axisLine: false } as const;
 const tip = { contentStyle: { background: '#14171c', border: '1px solid #262b33', borderRadius: 12 }, labelStyle: { color: '#8a93a3' } };
@@ -80,6 +81,7 @@ export default function Progress() {
             { value: '365', label: '1 year' },
           ]}
         />
+        <EnergyCard />
         <Card>
           <div className="mb-1 flex items-baseline justify-between">
             <div className="font-semibold">Body weight</div>

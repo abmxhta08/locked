@@ -6,6 +6,7 @@ import { buildContext } from '../lib/context';
 import { ensureAiConsent } from '../components/AddFood';
 import { IconButton, PageHeader, Spinner, toast, errMsg } from '../components/ui';
 import { cn } from '../lib/utils';
+import { CoachLogCard, splitCoachReply } from '../components/CoachLogCard';
 
 const SUGGESTIONS = [
   'How am I doing this week?',
@@ -69,13 +70,17 @@ export default function Coach() {
     const history = useStore
       .getState()
       .chat.slice(-16)
-      .map((c) => ({ role: c.role, text: c.text }));
+      .map((c) => ({
+        role: c.role,
+        text: [c.text, ...(c.logs || []).map((l) => `[food card: ${l.meal} ${l.date}: ${l.foods} (${l.status === 'logged' ? `logged, ${l.loggedKcal} kcal` : 'not logged yet'})]`)].filter(Boolean).join('\n') || '…',
+      }));
     addChat({ role: 'user', text: m });
     setText('');
     setBusy(true);
     try {
       const r = await ai.coach(m, history, buildContext());
-      addChat({ role: 'model', text: r.reply });
+      const { text: reply, logs } = splitCoachReply(r.reply);
+      addChat({ role: 'model', text: reply, ...(logs.length ? { logs } : {}) });
     } catch (e) {
       toast(errMsg(e), 'error');
     } finally {
@@ -105,8 +110,12 @@ export default function Coach() {
           </div>
         )}
         {chat.map((c) => (
-          <div key={c.id} className={cn('max-w-[88%] rounded-2xl px-3.5 py-2.5 text-[15px] leading-relaxed', c.role === 'user' ? 'self-end bg-accent text-accent-ink' : 'self-start border border-line bg-surface')}>
-            {c.role === 'user' ? c.text : <Markdown text={c.text} />}
+          <div
+            key={c.id}
+            className={cn('rounded-2xl px-3.5 py-2.5 text-[15px] leading-relaxed', c.logs?.length ? 'w-full' : 'max-w-[88%]', c.role === 'user' ? 'self-end bg-accent text-accent-ink' : 'self-start border border-line bg-surface')}
+          >
+            {c.role === 'user' ? c.text : c.text ? <Markdown text={c.text} /> : null}
+            {c.logs?.map((l) => <CoachLogCard key={l.id} messageId={c.id} log={l} />)}
           </div>
         ))}
         {busy && (

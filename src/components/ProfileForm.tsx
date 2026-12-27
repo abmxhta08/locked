@@ -1,5 +1,5 @@
 import type { Activity, Goal, Profile } from '../lib/types';
-import { ACTIVITY_LABEL, cmToFtIn, computeTargets, displayToKg, kgToDisplay, round, tdee, wUnit } from '../lib/utils';
+import { ACTIVITY_LABEL, cmToFtIn, computeTargets, displayToKg, kgToDisplay, round, wUnit, maintenanceKcal } from '../lib/utils';
 import { Field, Input, NumInput, Segmented, Select } from './ui';
 
 type Props = { p: Profile; set: (patch: Partial<Profile>) => void; section: 'body' | 'goal' | 'training' | 'targets' };
@@ -162,7 +162,7 @@ export function ProfileSection({ p, set, section }: Props) {
   return (
     <div className="flex flex-col gap-4">
       <div className="rounded-xl bg-surface-2 p-3 text-sm text-muted">
-        Estimated maintenance: <b className="text-text">{round(tdee(p))} kcal/day</b>. Suggested:{' '}
+        {p.adaptiveTdee ? 'Measured' : 'Estimated'} maintenance: <b className="text-text">{round(maintenanceKcal(p))} kcal/day</b>. Suggested:{' '}
         <b className="text-text">{auto.calories} kcal</b>, {auto.protein} g protein.
       </div>
       <div className="grid grid-cols-2 gap-3">

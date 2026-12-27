@@ -3,7 +3,7 @@ import { persist, createJSONStorage, type StateStorage } from 'zustand/middlewar
 import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval';
 import type {
   ActiveWorkout,
-  ChatMessage,
+  ChatMessage, CoachLog,
   Exercise,
   Food,
   LogEntry,
@@ -16,7 +16,8 @@ import type {
   WeightEntry,
   Workout,
 } from '../lib/types';
-import { computeTargets, uid, normName } from '../lib/utils';
+import { computeTargets, uid, normName, todayStr } from '../lib/utils';
+import { withTargetHistory } from '../lib/energy';
 
 const idbStorage: StateStorage = {
   getItem: async (name) => (await idbGet<string>(name)) ?? null,
@@ -123,6 +124,7 @@ interface State extends DataState {
   deletePlan: (weekStart: string) => void;
 
   addChat: (m: Omit<ChatMessage, 'id' | 'at'>) => void;
+  updateCoachLog: (messageId: string, logId: string, patch: Partial<CoachLog>) => void;
   clearChat: () => void;
 
   /** Replace collections (used by cloud sync and backup import) without bumping change times. */
@@ -167,8 +169,9 @@ export const useStore = create<State>()(
 
         setProfile: (p) =>
           set((s) => {
-            const profile = { ...s.profile, ...p };
+            let profile = { ...s.profile, ...p };
             if (!profile.manualTargets && !p.targets) profile.targets = computeTargets(profile);
+            if (s.profile.onboarded) profile = withTargetHistory(s.profile, profile, todayStr());
             return { profile, meta: touch('profile') };
           }),
         setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p }, meta: touch('settings') })),
@@ -203,8 +206,9 @@ export const useStore = create<State>()(
           set((s) => {
             const weights = [...s.weights.filter((x) => x.date !== w.date), w].sort((a, b) => a.date.localeCompare(b.date));
             const latest = weights[weights.length - 1];
-            const profile = { ...s.profile, weightKg: latest.kg };
+            let profile = { ...s.profile, weightKg: latest.kg };
             if (!profile.manualTargets) profile.targets = computeTargets(profile);
+            if (s.profile.onboarded) profile = withTargetHistory(s.profile, profile, todayStr());
             return { weights, profile, meta: touch('weights', 'profile') };
           }),
         removeWeight: (date) => set((s) => ({ weights: s.weights.filter((x) => x.date !== date), meta: touch('weights') })),
@@ -269,6 +273,11 @@ export const useStore = create<State>()(
 
         addChat: (m) => set((s) => ({ chat: [...s.chat, { ...m, id: uid(), at: Date.now() }].slice(-200), meta: touch('chat') })),
         clearChat: () => set({ chat: [], meta: touch('chat') }),
+        updateCoachLog: (messageId, logId, patch) =>
+          set((s) => ({
+            chat: s.chat.map((c) => (c.id === messageId ? { ...c, logs: c.logs?.map((l) => (l.id === logId ? { ...l, ...patch } : l)) } : c)),
+            meta: touch('chat'),
+          })),
 
         applyRemote: (data, meta) => set((s) => ({ ...data, meta: { ...s.meta, ...(meta || {}) } })),
         resetAll: () =>
