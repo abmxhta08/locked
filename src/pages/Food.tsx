@@ -82,7 +82,7 @@ export default function Food() {
         {!isToday && (
           <div className="-mt-1 flex items-center justify-between rounded-xl bg-accent/10 px-3 py-2 text-sm">
             <span>
-              Viewing <b>{dayLabel(date, true)}</b>. You can add, edit and delete here.
+              Viewing <b>{dayLabel(date, true)}</b>
             </span>
             <button className="shrink-0 pl-2 font-semibold text-accent" onClick={() => setDate(todayStr())}>
               Today
@@ -111,7 +111,6 @@ export default function Food() {
                   </div>
                 );
               })}
-              <p className="text-[11px] text-muted">Micronutrients are only counted for foods whose source reports them (USDA foods are most complete).</p>
             </div>
           )}
         </Card>
@@ -205,9 +204,8 @@ function MealMenu({ meal, date, entries, onClose }: { meal: Meal | null; date: s
             <CalendarArrowDown className="size-4" /> Copy this {label?.toLowerCase()} to today
           </Button>
         )}
-        <div className="mt-2 text-sm text-muted">Save this meal to log it again in one tap</div>
         <div className="flex gap-2">
-          <Input placeholder={`e.g. Usual ${label?.toLowerCase()}`} value={name} onChange={(e) => setName(e.target.value)} />
+          <Input placeholder="Save as meal…" value={name} onChange={(e) => setName(e.target.value)} />
           <Button
             disabled={!entries.length || !name}
             onClick={() => {
@@ -220,7 +218,6 @@ function MealMenu({ meal, date, entries, onClose }: { meal: Meal | null; date: s
             <Bookmark className="size-4" />
           </Button>
         </div>
-        {!entries.length && <div className="text-xs text-muted">Log some foods in this meal first.</div>}
       </div>
     </Sheet>
   );

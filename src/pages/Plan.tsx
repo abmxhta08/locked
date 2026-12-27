@@ -56,7 +56,7 @@ export default function Plan() {
   const nav = useNavigate();
   const [weekStart, setWeekStart] = useState(weekStartStr());
   const plan = useStore((s) => s.plans[weekStart]);
-  const { setPlan, toggleSession, deletePlan, profile, active, startWorkout } = useStore();
+  const { setPlan, toggleSession, deletePlan, active, startWorkout } = useStore();
   const [request, setRequest] = useState('');
   const [busy, setBusy] = useState(false);
   const [session, setSession] = useState<{ day: string; s: PlanSession } | null>(null);
@@ -112,9 +112,6 @@ export default function Plan() {
             <div className="mb-1 flex items-center gap-2 font-semibold">
               <Sparkles className="size-5 text-accent" /> {plan ? 'Rebuild this week' : 'Let Coach plan your week'}
             </div>
-            <p className="mb-3 text-sm text-muted">
-              Coach looks at your goal ({profile.goal}), last 4 weeks of training, recent eating and weight trend, then schedules lifting, cardio, rest and your nutrition targets.
-            </p>
             <textarea
               value={request}
               onChange={(e) => setRequest(e.target.value)}

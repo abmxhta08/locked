@@ -3,6 +3,7 @@ import { Droplets, ChevronRight } from 'lucide-react';
 import { useStore } from '../store/store';
 import { fmt, cn } from '../lib/utils';
 import { Button, Card, Field, NumInput, Sheet, Bar, toast } from './ui';
+import { dayLabel } from './DayPicker';
 
 const OZ = 29.5735; // ml per US fl oz
 
@@ -96,7 +97,7 @@ function WaterSheet(props: {
           <div className="text-4xl font-black tabular-nums">
             {fmt(toDisp(water))} <span className="text-lg font-semibold text-muted">{unit}</span>
           </div>
-          <div className="text-sm text-muted">today</div>
+          <div className="text-sm text-muted">{dayLabel(date)}</div>
         </div>
 
         <div>

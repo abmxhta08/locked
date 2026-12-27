@@ -26,14 +26,14 @@ async function post<T>(path: string, body: unknown, extraHeaders: Record<string,
   return data as T;
 }
 
-export type AiFoodItem = Record<string, unknown> & { name: string; serving?: string; grams?: number; calories?: number; confidence?: string };
+export type AiFoodItem = Record<string, unknown> & { name: string; serving?: string; grams?: number; calories?: number };
 
 export const ai = {
   scanFood: (image: { mimeType: string; base64: string }, text?: string) =>
-    post<{ items: AiFoodItem[]; notes?: string }>('/api/ai', { action: 'scan-food', image, text }),
+    post<{ items: AiFoodItem[] }>('/api/ai', { action: 'scan-food', image, text }),
   scanLabel: (image: { mimeType: string; base64: string }, text?: string) =>
-    post<{ items: AiFoodItem[]; notes?: string }>('/api/ai', { action: 'scan-label', image, text }),
-  parseFood: (text: string) => post<{ items: AiFoodItem[]; notes?: string }>('/api/ai', { action: 'parse-food', text }),
+    post<{ items: AiFoodItem[] }>('/api/ai', { action: 'scan-label', image, text }),
+  parseFood: (text: string) => post<{ items: AiFoodItem[] }>('/api/ai', { action: 'parse-food', text }),
   weeklyPlan: (dates: string[], text: string, context: unknown) =>
     post<{ plan: unknown; model: string }>('/api/ai', { action: 'weekly-plan', dates, text, context }),
   coach: (text: string, history: ChatTurnIn[], context: unknown) =>

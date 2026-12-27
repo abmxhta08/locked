@@ -104,7 +104,7 @@ export function HistorySheet({ open, onClose, log, water, targets, onPick }: { o
             </div>
           </div>
         )}
-        {!days.length && <div className="py-10 text-center text-sm text-muted">Days you log food show up here.</div>}
+        {!days.length && <div className="py-10 text-center text-sm text-muted">No logged days yet.</div>}
         {days.slice(0, limit).map(({ date: d, n, count }) => (
           <button
             key={d}

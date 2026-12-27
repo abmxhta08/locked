@@ -24,6 +24,9 @@ export type Nutrients = Partial<Record<NutrientKey, number>>;
 /** unit is set on the built-in weight servings ("g" / "oz"), where qty is a weight. */
 export type Serving = { label: string; grams: number; unit?: 'g' | 'oz' };
 
+/** Where a food's numbers came from, shown to the user. */
+export type SourceRef = { label: string; url?: string };
+
 export type FoodSource = 'usda' | 'off' | 'ai' | 'custom' | 'quick' | 'recipe';
 
 /** A food definition. Nutrients are per 100 g when per100g is set, otherwise per one "serving". */
@@ -36,6 +39,7 @@ export interface Food {
   per100g?: Nutrients;
   perServing?: Nutrients;
   servings: Serving[];
+  sources?: SourceRef[];
 }
 
 export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snacks';

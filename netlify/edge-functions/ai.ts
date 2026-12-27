@@ -1,27 +1,114 @@
 import { generate, parseJson, HttpError, type ChatTurn } from '../shared/llm.ts';
 import { json, requireUser } from '../shared/util.ts';
+import { searchUsdaGeneric } from '../shared/usda.ts';
 
-const NUTRIENT_SPEC = `Each food item object has exactly these keys:
-"name" (string, short and specific, e.g. "Grilled chicken breast"),
-"serving" (string, human-readable portion, e.g. "1 breast (~170 g)"),
-"grams" (number, estimated weight of the portion in grams),
-"calories" (kcal), "protein" (g), "carbs" (g), "fat" (g), "fiber" (g), "sugar" (g), "satFat" (g),
-"sodium" (mg), "cholesterol" (mg), "potassium" (mg), "calcium" (mg), "iron" (mg),
-"confidence" ("high" | "medium" | "low").
-All nutrient values are for the WHOLE portion described, as numbers (no units, no strings). Use USDA-style reference values.`;
+const NUTRIENT_KEYS = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'satFat', 'sodium', 'cholesterol', 'potassium', 'calcium', 'iron'];
 
-const FOOD_SYSTEM = `You are a precise nutrition analyst for a calorie-tracking app.
-Estimate portions realistically (consider plate size, utensils, typical servings). Split a meal into its separate components
-(e.g. rice, chicken, sauce, drink) so the user can edit each. Include cooking oils/sauces when visible or implied.
-Respond ONLY with JSON: {"items": [ ... ], "notes": "one short sentence about assumptions"}.
-${NUTRIENT_SPEC}`;
+const NUTRIENT_SPEC = `"calories" (kcal), "protein" (g), "carbs" (g), "fat" (g), "fiber" (g), "sugar" (g), "satFat" (g),
+"sodium" (mg), "cholesterol" (mg), "potassium" (mg), "calcium" (mg), "iron" (mg).
+All nutrient values are numbers (no units, no strings).`;
 
-const LABEL_SYSTEM = `You read Nutrition Facts labels from photos for a calorie-tracking app.
-Extract the values PER ONE SERVING as printed. Respond ONLY with JSON:
-{"items":[{...one item...}], "notes": "..."} where the item uses the product name if visible (else "Scanned product"),
-"serving" is the printed serving size, and "grams" is the serving weight in grams if printed (else your best estimate).
-Use 0 for values not on the label. Set confidence to "high" if the label was clearly readable.
-${NUTRIENT_SPEC}`;
+const FOOD_SYSTEM = `You are an expert dietitian estimating what someone ate, for a calorie-tracking app. Accuracy matters more than speed.
+Method:
+1. Identify every separate component (e.g. rice, chicken, sauce, oil, drink) so each can be edited. Include cooking fat, butter,
+   dressings and sauces when visible or typical for the dish.
+2. Estimate each portion's weight AS SERVED. For photos, use reference objects for scale (dinner plate ~26 cm, fork ~19 cm,
+   can 355 ml, hand, cup), food depth and density. For text, use the amounts given; otherwise a typical single portion.
+3. Give a USDA FoodData Central search phrase describing the food in its eaten state, in USDA wording
+   (e.g. "chicken breast meat only cooked roasted", "rice white long-grain cooked", "olive oil").
+4. Estimate nutrients for the whole portion from USDA reference values.
+Respond ONLY with JSON: {"items": [ ... ]}. Each item has exactly these keys:
+"name" (short, specific, e.g. "Grilled chicken breast"),
+"serving" (portion in words, e.g. "1 breast"),
+"grams" (number, weight of the portion),
+"portionBasis" (under 12 words: how you judged the amount, e.g. "about palm-sized, ~2 cm thick" or "you said 2 slices"),
+"usdaQuery" (string),
+${NUTRIENT_SPEC}
+Nutrients are for the WHOLE portion.`;
+
+const LABEL_SYSTEM = `You read Nutrition Facts labels from photos for a calorie-tracking app. Read every number exactly as printed.
+Extract the values PER ONE SERVING. Respond ONLY with JSON: {"items":[{...one item...}]} where the item has
+"name" (product name if visible, else "Scanned product"), "serving" (printed serving size),
+"grams" (serving weight in grams if printed, else your best estimate), and
+${NUTRIENT_SPEC}
+Convert % Daily Value to amounts only when the amount itself is not printed. Use 0 for values not on the label.`;
+
+const MATCH_SYSTEM = `You match foods to USDA FoodData Central entries for a calorie tracker.
+For each food, pick the candidate that is the same food in the same state as eaten (cooked vs raw, skin or not, fat level,
+plain vs prepared). Prefer exact preparation over a near miss. If no candidate is a close match, use -1.
+Respond ONLY with JSON: {"choices": [index for food 0, index for food 1, ...]}.`;
+
+type AiItem = Record<string, unknown> & { name?: string; grams?: number; usdaQuery?: string; portionBasis?: string; serving?: string };
+type Candidate = Awaited<ReturnType<typeof searchUsdaGeneric>>['foods'][number];
+
+const kcalPer100 = (it: AiItem) => (Number(it.grams) > 0 ? (Number(it.calories) || 0) * (100 / Number(it.grams)) : NaN);
+
+/**
+ * Replace the AI's own nutrient guesses with USDA FoodData Central values where a matching entry exists,
+ * keeping the AI's portion weight. Every item comes back with a "sources" list saying where its numbers came from.
+ */
+async function groundInUsda(items: AiItem[], started: number, viaPhoto: boolean) {
+  const lookups = await Promise.all(items.map((it) => (it.usdaQuery || it.name ? searchUsdaGeneric(String(it.usdaQuery || it.name), 6, 6000) : Promise.resolve({ foods: [], status: 0 }))));
+  const cands: Candidate[][] = lookups.map((l) => l.foods);
+  const rateLimited = lookups.some((l) => l.status === 429);
+
+  // Let the model pick the right entry for each food; fall back to a calorie-plausibility check if that fails or time is short.
+  let choices: number[] = cands.map(() => -1);
+  let picked = false;
+  if (cands.some((c) => c.length) && Date.now() - started < 24000) {
+    try {
+      const listing = items
+        .map((it, i) => `Food ${i}: ${it.name} (${it.serving || ''}, ${it.grams} g; estimated ${Math.round(kcalPer100(it))} kcal/100 g)\n` +
+          (cands[i].length ? cands[i].map((c, j) => `  ${j}: ${c.name} (${Math.round(c.per100g.calories)} kcal/100 g)`).join('\n') : '  (no candidates)'))
+        .join('\n');
+      const { text } = await generate({ system: MATCH_SYSTEM, prompt: listing, json: true, effort: 'low' });
+      const r = parseJson(text) as { choices?: unknown[] };
+      if (Array.isArray(r.choices)) {
+        choices = cands.map((c, i) => {
+          const v = Number(r.choices![i]);
+          return Number.isInteger(v) && v >= 0 && v < c.length ? v : -1;
+        });
+        picked = true;
+      }
+    } catch {
+      /* fall through to the heuristic */
+    }
+  }
+  if (!picked) {
+    choices = cands.map((c, i) => {
+      const est = kcalPer100(items[i]);
+      if (!Number.isFinite(est)) return -1;
+      let best = -1;
+      c.slice(0, 4).forEach((x, j) => {
+        const d = Math.abs(x.per100g.calories - est);
+        if (d <= Math.max(40, est * 0.3) && (best < 0 || d < Math.abs(c[best].per100g.calories - est))) best = j;
+      });
+      return best;
+    });
+  }
+
+  return items.map((it, i) => {
+    const grams = Number(it.grams) || 0;
+    const match = choices[i] >= 0 ? cands[i][choices[i]] : undefined;
+    const est = kcalPer100(it);
+    // Guard against a wildly wrong pick (e.g. dry vs cooked): more than 2.5x apart means keep the estimate.
+    const plausible = match && (!Number.isFinite(est) || est < 5 || (match.per100g.calories / est < 2.5 && est / Math.max(match.per100g.calories, 1) < 2.5));
+    const portion = { label: `Portion: ${grams ? `~${Math.round(grams)} g, ` : ''}${it.portionBasis || (viaPhoto ? 'estimated from the photo' : 'from your description')}` };
+    const base: Record<string, unknown> = { name: it.name, serving: it.serving, grams };
+    if (match && plausible && grams > 0) {
+      for (const [k, v] of Object.entries(match.per100g)) base[k] = (v * grams) / 100;
+      base.servings = match.servings.filter((s) => s.label !== '100 g');
+      base.sources = [...(match.sources || []), portion];
+    } else {
+      for (const k of NUTRIENT_KEYS) if (it[k] != null) base[k] = it[k];
+      base.sources = [
+        { label: rateLimited ? 'AI estimate from typical USDA values (the USDA database was busy, so no exact entry was checked)' : 'AI estimate from typical USDA values (no exact USDA entry matched)' },
+        portion,
+      ];
+    }
+    return base;
+  });
+}
 
 const PLAN_SYSTEM = `You are an evidence-based strength & conditioning coach and sports nutritionist building a WEEKLY plan.
 Use the athlete's goals, profile, training history, recent nutrition and stated availability. Principles:
@@ -78,18 +165,24 @@ export default async (req: Request): Promise<Response> => {
 
   try {
     switch (body.action) {
-      case 'scan-food': {
-        if (!body.image) return json({ error: 'Missing image' }, 400);
+      case 'scan-food':
+      case 'parse-food': {
+        const photo = body.action === 'scan-food';
+        if (photo && !body.image) return json({ error: 'Missing image' }, 400);
+        if (!photo && !body.text) return json({ error: 'Describe what you ate' }, 400);
+        const started = Date.now();
         const { text, model } = await generate({
           system: FOOD_SYSTEM,
-          prompt: `Identify every food and drink in this photo and estimate nutrition for each.${
-            body.text ? ` Extra info from the user: "${body.text}".` : ''
-          }`,
-          image: body.image,
+          prompt: photo
+            ? `Identify every food and drink in this photo and estimate each portion.${body.text ? ` Extra info from the user: "${body.text}".` : ''}`
+            : `The user ate: "${body.text}". Split it into items and estimate each portion.`,
+          image: photo ? body.image : undefined,
           json: true,
-          temperature: 0.2,
+          effort: 'medium',
         });
-        return json({ ...(parseJson(text) as object), model });
+        const raw = parseJson(text) as { items?: AiItem[] };
+        const items = Array.isArray(raw.items) ? raw.items.filter((x) => x && typeof x === 'object') : [];
+        return json({ items: await groundInUsda(items, started, photo), model });
       }
       case 'scan-label': {
         if (!body.image) return json({ error: 'Missing image' }, 400);
@@ -98,19 +191,11 @@ export default async (req: Request): Promise<Response> => {
           prompt: `Read this nutrition label.${body.text ? ` Product: "${body.text}".` : ''}`,
           image: body.image,
           json: true,
-          temperature: 0,
+          effort: 'medium',
         });
-        return json({ ...(parseJson(text) as object), model });
-      }
-      case 'parse-food': {
-        if (!body.text) return json({ error: 'Describe what you ate' }, 400);
-        const { text, model } = await generate({
-          system: FOOD_SYSTEM,
-          prompt: `The user ate: "${body.text}". Split into items and estimate nutrition for the amounts stated (assume typical portions if not stated).`,
-          json: true,
-          temperature: 0.2,
-        });
-        return json({ ...(parseJson(text) as object), model });
+        const raw = parseJson(text) as { items?: AiItem[] };
+        const items = (Array.isArray(raw.items) ? raw.items : []).slice(0, 1).map((it) => ({ ...it, sources: [{ label: 'Nutrition Facts label in your photo' }] }));
+        return json({ items, model });
       }
       case 'weekly-plan': {
         const dates = body.dates || [];

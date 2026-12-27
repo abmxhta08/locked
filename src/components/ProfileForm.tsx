@@ -162,7 +162,7 @@ export function ProfileSection({ p, set, section }: Props) {
   return (
     <div className="flex flex-col gap-4">
       <div className="rounded-xl bg-surface-2 p-3 text-sm text-muted">
-        Estimated maintenance: <b className="text-text">{round(tdee(p))} kcal/day</b> (Mifflin-St Jeor × activity). Suggested target:{' '}
+        Estimated maintenance: <b className="text-text">{round(tdee(p))} kcal/day</b>. Suggested:{' '}
         <b className="text-text">{auto.calories} kcal</b>, {auto.protein} g protein.
       </div>
       <div className="grid grid-cols-2 gap-3">

@@ -87,7 +87,6 @@ export default function Coach() {
     <>
       <PageHeader
         title="Coach"
-        subtitle="Knows your food, training, plan & weight"
         right={
           chat.length > 0 && (
             <IconButton onClick={() => confirm('Clear the conversation?') && clearChat()} aria-label="Clear chat">
@@ -103,7 +102,6 @@ export default function Coach() {
               <Sparkles className="size-7" />
             </div>
             <div className="text-lg font-semibold">Hey{profile.name ? ` ${profile.name}` : ''}, what's up?</div>
-            <p className="max-w-xs text-sm text-muted">Ask about your training, food, cardio, recovery or progress. I can see everything you log.</p>
           </div>
         )}
         {chat.map((c) => (

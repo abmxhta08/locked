@@ -109,7 +109,7 @@ export default function Today() {
           </div>
           {!todayPlan ? (
             <div className="flex items-center justify-between gap-3">
-              <p className="text-sm text-muted">No plan for this week yet. Let Coach build your training, cardio and nutrition week.</p>
+              <p className="text-sm text-muted">No plan this week.</p>
               <Button size="sm" onClick={() => nav('/plan')}>
                 <Sparkles className="size-4" /> Plan
               </Button>

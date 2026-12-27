@@ -1,12 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, ScanBarcode, Search, Sparkles, Zap, PlusCircle, FileText, ImagePlus, ChevronLeft, Check, Trash2, Pencil } from 'lucide-react';
+import { Camera, ScanBarcode, Search, Sparkles, Zap, PlusCircle, FileText, ImagePlus, ChevronLeft, Check, Trash2, Pencil, BookOpen } from 'lucide-react';
 import type { Food, Meal, Nutrients } from '../lib/types';
 import { MEALS, NUTRIENTS } from '../lib/types';
 import { ai, lookupBarcode, searchFoods, type AiFoodItem } from '../lib/api';
-import { aiItemToFood, amountText, cn, fmt, foodNutrients, imageToBase64, round, todayStr, uid, withWeightUnits } from '../lib/utils';
+import { aiItemToFood, amountText, cn, foodSources, fmt, foodNutrients, imageToBase64, round, todayStr, uid, withWeightUnits } from '../lib/utils';
 import { useStore } from '../store/store';
 const BarcodeScanner = lazy(() => import('./BarcodeScanner').then((m) => ({ default: m.BarcodeScanner })));
-import { FoodDetailSheet, SOURCE_LABEL } from './FoodDetail';
+import { FoodDetailSheet, sourceLabel } from './FoodDetail';
 import { dayLabel } from './DayPicker';
 import { Button, Field, Input, NumInput, Segmented, Sheet, Spinner, toast, errMsg, Select } from './ui';
 
@@ -34,7 +34,7 @@ function AddFoodBody({ date, initialMeal, initialMode, onClose }: { date: string
   const [mode, setMode] = useState<AddMode>(initialMode);
   const [meal, setMeal] = useState<Meal>(initialMeal);
   const [detail, setDetail] = useState<Food | null>(null);
-  const [aiItems, setAiItems] = useState<{ items: AiFoodItem[]; notes?: string } | null>(null);
+  const [aiItems, setAiItems] = useState<{ items: AiFoodItem[] } | null>(null);
 
   const back = () => {
     setAiItems(null);
@@ -192,7 +192,6 @@ function Home({ setMode, onPick, onLogSaved, onAi }: { setMode: (m: AddMode) => 
               <button key={a.m} onClick={() => setMode(a.m)} className="flex flex-col items-center gap-1 rounded-2xl border border-line bg-surface py-3 active:bg-surface-2">
                 <a.icon className="size-6 text-accent" />
                 <span className="text-sm font-medium">{a.label}</span>
-                <span className="text-[11px] text-muted">{a.sub}</span>
               </button>
             ))}
           </div>
@@ -205,7 +204,7 @@ function Home({ setMode, onPick, onLogSaved, onAi }: { setMode: (m: AddMode) => 
               { value: 'meals', label: 'Saved meals' },
             ]}
           />
-          {tab === 'recent' && (recentFoods.length ? recentFoods.map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} />) : <Hint>Foods you log show up here.</Hint>)}
+          {tab === 'recent' && (recentFoods.length ? recentFoods.map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} />) : <Hint>No recent foods</Hint>)}
           {tab === 'mine' &&
             (customFoods.length ? (
               customFoods.map((f) => (
@@ -217,7 +216,7 @@ function Home({ setMode, onPick, onLogSaved, onAi }: { setMode: (m: AddMode) => 
                 />
               ))
             ) : (
-              <Hint>Create foods or tap ☆ on any food to save it here.</Hint>
+              <Hint>No saved foods</Hint>
             ))}
           {tab === 'meals' && <SavedMeals onLog={onLogSaved} />}
         </>
@@ -235,7 +234,7 @@ function FoodRow({ food, onClick, onDelete }: { food: Food; onClick: () => void;
       <button onClick={onClick} className="min-w-0 flex-1 text-left">
         <div className="truncate font-medium">{food.name}</div>
         <div className="truncate text-xs text-muted">
-          {[food.brand, food.servings[0]?.label, SOURCE_LABEL[food.source]].filter(Boolean).join(' · ')}
+          {[food.brand, food.servings[0]?.label, sourceLabel(food)].filter(Boolean).join(' · ')}
         </div>
       </button>
       <div className="text-right text-sm">
@@ -255,7 +254,7 @@ function FoodRow({ food, onClick, onDelete }: { food: Food; onClick: () => void;
 
 function SavedMeals({ onLog }: { onLog: (id: string) => void }) {
   const { savedMeals, removeSavedMeal } = useStore();
-  if (!savedMeals.length) return <Hint>On the diary, use a meal's ⋯ menu → “Save as meal” to reuse whole meals in one tap.</Hint>;
+  if (!savedMeals.length) return <Hint>No saved meals</Hint>;
   return (
     <>
       {savedMeals.map((m) => {
@@ -314,7 +313,6 @@ function BarcodeMode({ onFound, onLabel }: { onFound: (f: Food) => void; onLabel
     return (
       <div className="flex flex-col gap-3 py-6 text-center">
         <div className="font-semibold">Product {code} not found</div>
-        <p className="text-sm text-muted">Snap the Nutrition Facts label and AI will read it — it'll be saved to My Foods with this barcode.</p>
         <Button
           onClick={() => {
             sessionStorage.setItem('pending-barcode', code);
@@ -341,7 +339,7 @@ function PhotoMode({
   onLabelFood,
 }: {
   kind: 'photo' | 'label';
-  onResult: (r: { items: AiFoodItem[]; notes?: string }) => void;
+  onResult: (r: { items: AiFoodItem[] }) => void;
   onLabelFood: (f: Food) => void;
 }) {
   const camRef = useRef<HTMLInputElement>(null);
@@ -370,7 +368,7 @@ function PhotoMode({
         const item = r.items[0];
         const food = { ...aiItemToFood(item), source: 'custom' as const, ...(bc ? { barcode: bc } : {}) };
         useStore.getState().saveCustomFood(food);
-        toast('Saved to My Foods. Check the numbers, tap Edit to fix any.', 'success');
+        toast('Saved to My Foods', 'success');
         onLabelFood(food);
       } else onResult(r);
     } catch (e) {
@@ -389,7 +387,7 @@ function PhotoMode({
       ) : (
         <div className="flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line text-center text-muted">
           {kind === 'photo' ? <Camera className="size-10" /> : <FileText className="size-10" />}
-          <div className="max-w-60 text-sm">{kind === 'photo' ? 'Take a photo of your meal. AI identifies each food and estimates portions.' : 'Take a clear, straight photo of the Nutrition Facts panel.'}</div>
+          <div className="max-w-60 text-sm">{kind === 'photo' ? 'Photo of your meal' : 'Photo of the Nutrition Facts panel'}</div>
         </div>
       )}
       <div className="grid grid-cols-2 gap-2">
@@ -408,12 +406,11 @@ function PhotoMode({
   );
 }
 
-function TextMode({ onResult }: { onResult: (r: { items: AiFoodItem[]; notes?: string }) => void }) {
+function TextMode({ onResult }: { onResult: (r: { items: AiFoodItem[] }) => void }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted">Describe what you ate in plain words. AI splits it into foods with calories and macros you can adjust.</p>
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -446,7 +443,20 @@ function TextMode({ onResult }: { onResult: (r: { items: AiFoodItem[]; notes?: s
   );
 }
 
-type AiRow = { food: Food; servingIdx: number; qty: number; on: boolean; confidence?: string };
+/** One-line summary of where a scanned item's numbers came from. */
+function SourceLine({ food }: { food: Food }) {
+  const main = foodSources(food)[0];
+  if (!main) return null;
+  const usda = main.label.startsWith('USDA');
+  return (
+    <div className={cn('mt-1 flex items-center gap-1 text-[11px]', usda ? 'text-protein' : 'text-carbs')}>
+      <BookOpen className="size-3 shrink-0" />
+      <span className="truncate">{usda ? main.label.replace(/^USDA FoodData Central: /, 'USDA: ').replace(/ \(FDC.*$/, '') : 'AI estimate'}</span>
+    </div>
+  );
+}
+
+type AiRow = { food: Food; servingIdx: number; qty: number; on: boolean };
 const STEP = { g: 10, oz: 0.5 } as const;
 
 function AiResults({
@@ -455,20 +465,18 @@ function AiResults({
   meal,
   onLog,
 }: {
-  result: { items: AiFoodItem[]; notes?: string };
+  result: { items: AiFoodItem[] };
   date: string;
   meal: Meal;
   onLog: (foods: { food: Food; servingIdx: number; qty: number }[]) => void;
 }) {
-  const [rows, setRows] = useState<AiRow[]>(() => result.items.map((it) => ({ food: withWeightUnits(aiItemToFood(it)), servingIdx: 0, qty: 1, on: true, confidence: it.confidence })));
+  const [rows, setRows] = useState<AiRow[]>(() => result.items.map((it) => ({ food: withWeightUnits(aiItemToFood(it)), servingIdx: 0, qty: 1, on: true })));
   const [editIdx, setEditIdx] = useState<number | null>(null);
   const patch = (i: number, p: Partial<AiRow>) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const total = rows.filter((r) => r.on).reduce((a, r) => a + (foodNutrients(r.food, r.servingIdx, r.qty).calories || 0), 0);
   const editing = editIdx == null ? null : rows[editIdx];
   return (
     <div className="flex flex-col gap-3">
-      {result.notes && <div className="rounded-xl bg-surface-2 p-3 text-sm text-muted">{result.notes}</div>}
-      <div className="text-xs text-muted">Tap a food to change its amount (servings, grams or ounces) or fix its calories and macros.</div>
       {rows.map((r, i) => {
         const n = foodNutrients(r.food, r.servingIdx, r.qty);
         const unit = r.food.servings[r.servingIdx]?.unit;
@@ -490,11 +498,11 @@ function AiResults({
                 </div>
                 <div className="text-xs text-muted">
                   {amountText(r.food, r.servingIdx, r.qty)}
-                  {r.confidence && r.confidence !== 'high' && <span className="text-carbs"> · {r.confidence} confidence</span>}
                 </div>
                 <div className="mt-1 text-xs text-muted tabular-nums">
                   <b className="text-text">{fmt(n.calories)} kcal</b> · P {fmt(n.protein)} · C {fmt(n.carbs)} · F {fmt(n.fat)}
                 </div>
+                <SourceLine food={r.food} />
               </button>
               <div className="flex items-center gap-1">
                 <button className="size-8 rounded-lg bg-surface-2" aria-label="Less" onClick={() => patch(i, { qty: Math.max(step, round(r.qty - step, 2)) })}>

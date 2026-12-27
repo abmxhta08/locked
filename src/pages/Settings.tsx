@@ -148,7 +148,7 @@ export default function Settings() {
               </>
             ) : (
               <div className="rounded-xl bg-surface-2 p-3 text-sm text-muted">
-                On-device mode: your data is saved in this browser only. Add Supabase (see README) to get an account and sync between your phone and computer. Export a backup now and then.
+                Saved in this browser only. Export a backup now and then.
               </div>
             )}
             <BackupButtons />
@@ -158,8 +158,7 @@ export default function Settings() {
         <Section title="AI & privacy">
           <div className="flex flex-col gap-3 text-sm text-muted">
             <p>
-              Food photos, descriptions, plan requests and Coach messages are sent to <b className="text-text">Anthropic Claude</b> or <b className="text-text">Google Gemini</b> (whichever key is set up) through this app's server function to generate answers. Your data isn't
-              sold or shared with anyone else. Hevy requests go only to Hevy. Food lookups use USDA FoodData Central and Open Food Facts.
+              Photos, descriptions and Coach messages are sent to <b className="text-text">Anthropic Claude</b> or <b className="text-text">Google Gemini</b>. Food data comes from USDA FoodData Central and Open Food Facts.
             </p>
             <label className="flex items-center gap-3 text-text">
               <input type="checkbox" checked={settings.aiConsent} onChange={(e) => setSettings({ aiConsent: e.target.checked })} className="size-5 accent-[var(--color-accent)]" />
@@ -196,8 +195,7 @@ function HevySettings() {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted">
-        Get your API key at <b className="text-text">hevy.com → Settings → Developer</b> (needs Hevy Pro). Platebar imports your workouts, routines and exercises, and can send workouts and AI-planned routines
-        back to Hevy.
+        API key: <b className="text-text">hevy.com → Settings → Developer</b> (Hevy Pro).
       </p>
       <div className="flex gap-2">
         <div className="relative flex-1">
@@ -258,8 +256,7 @@ function CsvImport() {
   return (
     <div className="flex flex-col gap-3 text-sm">
       <p className="text-muted">
-        In Hevy: <b className="text-text">Profile → Settings → Export & Import Data → Export Workouts</b> (or Export Measurements for body weight). Strong-app CSVs work too. Re-importing is safe —
-        duplicates are skipped.
+        Hevy: <b className="text-text">Profile → Settings → Export & Import Data → Export Workouts</b>. Strong CSVs work too.
       </p>
       <label className="flex items-center gap-3">
         <input type="checkbox" checked={assumeLbs} onChange={(e) => setAssumeLbs(e.target.checked)} className="size-5 accent-[var(--color-accent)]" />

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Trash2, Star, Pencil, Check } from 'lucide-react';
+import { Trash2, Star, Pencil, Check, ExternalLink } from 'lucide-react';
 import type { Food, Meal, NutrientKey, Serving } from '../lib/types';
 import { MEALS, NUTRIENTS } from '../lib/types';
-import { amountText, canWeigh, convertQty, fmt, foodNutrients, cn, round, setNutrientAt, todayStr, withWeightUnits } from '../lib/utils';
+import { amountText, convertQty, fmt, foodSources, foodNutrients, cn, round, setNutrientAt, todayStr, withWeightUnits } from '../lib/utils';
 import { useStore } from '../store/store';
 import { Button, Field, Input, NumInput, Select, Sheet, toast } from './ui';
 import { dayLabel, isDateStr } from './DayPicker';
@@ -17,6 +17,12 @@ export const SOURCE_LABEL: Record<string, string> = {
   recipe: 'Meal',
 };
 
+/** Short "where from" label: scanned foods matched to USDA say so instead of "AI estimate". */
+export function sourceLabel(food: Food): string {
+  if (food.source === 'ai' && food.sources?.[0]?.label.startsWith('USDA')) return 'USDA data';
+  return SOURCE_LABEL[food.source];
+}
+
 export function NutritionTable({ n, showAll }: { n: ReturnType<typeof foodNutrients>; showAll?: boolean }) {
   const rows = NUTRIENTS.filter((m) => m.group !== 'macro' && (showAll || n[m.key] != null));
   if (!rows.length) return null;
@@ -30,6 +36,31 @@ export function NutritionTable({ n, showAll }: { n: ReturnType<typeof foodNutrie
           </span>
         </div>
       ))}
+    </div>
+  );
+}
+
+const EDITED_NOTE = 'Numbers edited by you';
+
+function Sources({ food, edited }: { food: Food; edited: boolean }) {
+  const list = foodSources(food).filter((x) => !(edited && x.label === EDITED_NOTE));
+  if (!list.length && !edited) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="text-sm font-medium">Sources</div>
+      {list.map((s, i) =>
+        s.url ? (
+          <a key={i} href={s.url} target="_blank" rel="noreferrer" className="flex items-start gap-1.5 text-sm text-accent">
+            <span>{s.label}</span>
+            <ExternalLink className="mt-0.5 size-3.5 shrink-0" />
+          </a>
+        ) : (
+          <div key={i} className="text-sm text-muted">
+            {s.label}
+          </div>
+        ),
+      )}
+      {edited && <div className="text-sm text-muted">{EDITED_NOTE}</div>}
     </div>
   );
 }
@@ -104,9 +135,15 @@ function FoodDetailBody({
     setFood((f) => setNutrientAt(f, servingIdx, qty, key, v));
     setEdited(true);
   };
+  /** The food to store: notes in its sources when the numbers were changed here. */
+  const finalFood = (): Food => {
+    if (!edited) return food;
+    const list = foodSources(food).filter((x) => x.label !== EDITED_NOTE);
+    return { ...food, sources: [...list, { label: EDITED_NOTE }] };
+  };
   /** Keep a saved copy in My Foods in step with edits made here. */
   const syncSaved = () => {
-    if (edited && isSaved) saveCustomFood(food);
+    if (edited && isSaved) saveCustomFood(finalFood());
   };
 
   return (
@@ -126,7 +163,7 @@ function FoodDetailBody({
             <div className="text-lg leading-tight font-semibold">{food.name}</div>
           )}
           <div className="mt-0.5 text-sm text-muted">
-            {[food.brand, SOURCE_LABEL[food.source], edited && 'edited'].filter(Boolean).join(' · ')}
+            {[food.brand, sourceLabel(food), edited && 'edited'].filter(Boolean).join(' · ')}
           </div>
         </div>
         <Button variant="secondary" size="sm" onClick={() => setEditing(!editing)} aria-pressed={editing}>
@@ -156,7 +193,6 @@ function FoodDetailBody({
           </button>
         ))}
       </div>
-      {!canWeigh(food) && !editing && <div className="-mt-2 text-xs text-muted">This food has no serving weight, so it can't be measured in grams or ounces.</div>}
 
       {editing ? (
         <div className="flex flex-col gap-3 rounded-2xl border border-accent/40 p-3">
@@ -199,6 +235,7 @@ function FoodDetailBody({
             </button>
             <NutritionTable n={n} showAll={showAll} />
           </div>
+          <Sources food={food} edited={edited} />
         </>
       )}
 
@@ -226,7 +263,7 @@ function FoodDetailBody({
             onClick={() => {
               if (!qty) return;
               syncSaved();
-              onApply({ food, servingIdx, qty });
+              onApply({ food: finalFood(), servingIdx, qty });
               onClose();
             }}
           >
@@ -248,7 +285,7 @@ function FoodDetailBody({
               onClick={() => {
                 if (!qty) return;
                 syncSaved();
-                updateEntry(entry.id, { food, servingIdx, qty, meal, date: day });
+                updateEntry(entry.id, { food: finalFood(), servingIdx, qty, meal, date: day });
                 if (day !== date) toast(`Moved to ${dayLabel(day)}`, 'success');
                 onClose();
               }}
@@ -263,7 +300,7 @@ function FoodDetailBody({
                 variant="secondary"
                 aria-label="Save to my foods"
                 onClick={() => {
-                  saveCustomFood({ ...food, source: food.source === 'quick' ? 'custom' : food.source });
+                  saveCustomFood({ ...finalFood(), source: food.source === 'quick' ? 'custom' : food.source });
                   toast(isSaved ? 'Updated in My Foods' : 'Saved to My Foods', 'success');
                 }}
               >
@@ -275,7 +312,7 @@ function FoodDetailBody({
               onClick={() => {
                 if (!qty) return;
                 syncSaved();
-                addEntry({ date: day, meal, food, servingIdx, qty });
+                addEntry({ date: day, meal, food: finalFood(), servingIdx, qty });
                 toast(`Added ${food.name}${day !== todayStr() ? ` to ${dayLabel(day)}` : ''}`, 'success');
                 onLogged?.();
                 onClose();

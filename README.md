@@ -76,7 +76,7 @@ The app now opens on a sign-in screen. Tap **Create account** once, then sign in
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | no | Accounts and cloud sync (the Netlify Supabase extension's `SUPABASE_DATABASE_URL` / `SUPABASE_ANON_KEY` also work) |
 | `ALLOWED_EMAILS` | no | Limits AI use to these signed-in emails |
 | `HEVY_API_KEY` | no | Server-side Hevy key (otherwise paste it in Settings) |
-| `USDA_API_KEY` | no | Free key from [fdc.nal.usda.gov/api-key-signup](https://fdc.nal.usda.gov/api-key-signup). Adds USDA results (best for whole foods like "banana") on top of Open Food Facts |
+| `USDA_API_KEY` | recommended | Free, instant key from [fdc.nal.usda.gov/api-key-signup](https://fdc.nal.usda.gov/api-key-signup). Photo and text scans look up every food in USDA FoodData Central and use its values, with the entry shown as the source. Without a key the shared `DEMO_KEY` is used, which is often rate-limited; scans then fall back to AI estimates (and say so) |
 
 ## Run locally
 ```bash
@@ -91,7 +91,8 @@ npm run dev
 - Data is stored on-device in IndexedDB (zustand). Optional Supabase sync stores one row per data collection, newest change wins.
 - Netlify Edge Functions in `netlify/edge-functions/` keep API keys on the server:
   - `ai.ts`: Claude or Gemini via `shared/llm.ts` (food photo, nutrition label, text parsing, weekly plan, coach chat)
-  - `food.ts`: Open Food Facts (barcodes and search) and optional USDA FoodData Central
+  - `food.ts`: Open Food Facts (barcodes and search) and USDA FoodData Central
+  - `ai.ts`: scans ask the AI for each food and its portion, then replace its nutrient guesses with the matching USDA entry (`shared/usda.ts`)
   - `hevy.ts`: proxy to the Hevy public API
 - Barcode scanning uses ZXing in the browser camera (works on iPhone Safari and Android Chrome over HTTPS).
 

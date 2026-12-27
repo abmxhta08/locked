@@ -8,10 +8,10 @@ import { ProfileSection } from '../components/ProfileForm';
 import { Button } from '../components/ui';
 
 const STEPS = [
-  { key: 'body', title: 'About you', sub: 'Used to estimate how many calories you burn.' },
-  { key: 'goal', title: 'Your goal', sub: 'Sets your calorie and protein targets.' },
-  { key: 'training', title: 'Training', sub: 'Lets Coach build workouts and cardio you can actually do.' },
-  { key: 'targets', title: 'Your daily targets', sub: 'Change any of these now or later in Settings.' },
+  { key: 'body', title: 'About you' },
+  { key: 'goal', title: 'Your goal' },
+  { key: 'training', title: 'Training' },
+  { key: 'targets', title: 'Your daily targets' },
 ] as const;
 
 export default function Onboarding() {
@@ -40,10 +40,6 @@ export default function Onboarding() {
         </div>
         <div>
           <h1 className="text-4xl font-black tracking-tight">Fill the plate. Load the bar.</h1>
-          <p className="mt-3 text-muted">
-            Track food with AI photo and barcode scanning, log workouts (or sync Hevy), and let your AI coach plan each week of
-            training, cardio and nutrition.
-          </p>
         </div>
         <Button size="lg" onClick={() => setStep(0)}>
           Set up my plan
@@ -65,8 +61,7 @@ export default function Onboarding() {
           ))}
         </div>
       </div>
-      <h2 className="mt-6 text-2xl font-bold">{cur.title}</h2>
-      <p className="mb-6 text-muted">{cur.sub}</p>
+      <h2 className="mt-6 mb-6 text-2xl font-bold">{cur.title}</h2>
       <div className="flex-1">
         <ProfileSection p={p} set={set} section={cur.key} />
       </div>

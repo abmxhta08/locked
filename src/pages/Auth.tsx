@@ -50,7 +50,6 @@ export default function Auth() {
           <LogoMark className="w-11" />
         </div>
         <h1 className="text-3xl font-black tracking-tight">Platebar</h1>
-        <p className="text-muted">Nutrition, training and cardio — with an AI coach. Synced across your devices.</p>
       </div>
       <Segmented
         value={mode}

@@ -1,89 +1,12 @@
 import { getEnv, json } from '../shared/util.ts';
+import { fromUsda, withTimeout, type FoodResult, type Nutrients } from '../shared/usda.ts';
 
 // Food database proxy:
 //   GET /api/food?barcode=0123456789  -> Open Food Facts product
 //   GET /api/food?q=chicken breast     -> USDA FoodData Central (+ Open Food Facts) search
 // Results are normalised to nutrients per 100 g plus a list of serving sizes.
 
-type Nutrients = Record<string, number>;
-type FoodResult = {
-  id: string;
-  name: string;
-  brand?: string;
-  barcode?: string;
-  source: 'usda' | 'off';
-  per100g: Nutrients;
-  servings: { label: string; grams: number }[];
-};
-
 const UA = 'Platebar/1.0 (personal fitness web app)';
-
-const USDA_MAP: Record<string, string> = {
-  '203': 'protein',
-  '204': 'fat',
-  '205': 'carbs',
-  '291': 'fiber',
-  '269': 'sugar',
-  '606': 'satFat',
-  '601': 'cholesterol',
-  '307': 'sodium',
-  '306': 'potassium',
-  '301': 'calcium',
-  '303': 'iron',
-  '304': 'magnesium',
-  '320': 'vitA',
-  '401': 'vitC',
-  '328': 'vitD',
-  '418': 'vitB12',
-};
-
-function titleCase(s: string) {
-  if (s !== s.toUpperCase()) return s;
-  return s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-// deno-lint-ignore no-explicit-any
-function fromUsda(f: any): FoodResult | null {
-  const n: Nutrients = {};
-  let kcal: number | undefined;
-  let kcalAtwater: number | undefined;
-  for (const fn of f.foodNutrients || []) {
-    const num = String(fn.nutrientNumber ?? fn.nutrient?.number ?? '');
-    const value = Number(fn.value ?? fn.amount);
-    if (!Number.isFinite(value)) continue;
-    const unit = String(fn.unitName ?? fn.nutrient?.unitName ?? '').toLowerCase();
-    if (num === '208') kcal = unit === 'kj' ? value / 4.184 : value;
-    else if (num === '958' || num === '957') kcalAtwater ??= value;
-    else if (num === '269.3' && n.sugar === undefined) n.sugar = value;
-    else if (USDA_MAP[num]) n[USDA_MAP[num]] = value;
-  }
-  n.calories = kcal ?? kcalAtwater ?? 0;
-  if (!n.calories && !n.protein && !n.carbs && !n.fat) return null;
-
-  const servings: { label: string; grams: number }[] = [];
-  const unit = String(f.servingSizeUnit || '').toLowerCase();
-  if (f.servingSize && (unit === 'g' || unit === 'grm' || unit === 'ml' || unit === 'mlt')) {
-    const g = Number(f.servingSize);
-    const label = f.householdServingFullText ? `${f.householdServingFullText} (${Math.round(g)} ${unit.startsWith('m') ? 'ml' : 'g'})` : `1 serving (${Math.round(g)} g)`;
-    servings.push({ label, grams: g });
-  }
-  for (const m of f.foodMeasures || []) {
-    if (m.gramWeight && m.disseminationText && servings.length < 6 && !/quantity not specified/i.test(m.disseminationText)) {
-      servings.push({ label: `${m.disseminationText} (${Math.round(m.gramWeight)} g)`, grams: Number(m.gramWeight) });
-    }
-  }
-  servings.push({ label: '100 g', grams: 100 });
-
-  return {
-    id: `usda:${f.fdcId}`,
-    name: titleCase(String(f.description || 'Food')),
-    brand: f.brandName || f.brandOwner ? titleCase(String(f.brandName || f.brandOwner)) : undefined,
-    barcode: f.gtinUpc || undefined,
-    source: 'usda',
-    per100g: n,
-    servings,
-  };
-}
 
 // deno-lint-ignore no-explicit-any
 function fromOff(p: any): FoodResult | null {
@@ -140,6 +63,7 @@ function fromOff(p: any): FoodResult | null {
     source: 'off',
     per100g: n,
     servings,
+    sources: p.code ? [{ label: `Open Food Facts: ${String(name).trim()} (barcode ${p.code})`, url: `https://world.openfoodfacts.org/product/${p.code}` }] : [{ label: 'Open Food Facts' }],
   };
 }
 
@@ -163,18 +87,6 @@ function brandOf(v: any): string | undefined {
     .replace(/-s-/g, "'s ")
     .replace(/-/g, ' ')
     .replace(/(^|\s)\w/g, (c) => c.toUpperCase());
-}
-
-async function withTimeout(url: string, init: RequestInit = {}, ms = 6000): Promise<Response | null> {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), ms);
-  try {
-    return await fetch(url, { ...init, signal: ctrl.signal });
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(t);
-  }
 }
 
 const OFF_FIELDS = 'code,product_name,product_name_en,generic_name,brands,serving_size,serving_quantity,nutriments';

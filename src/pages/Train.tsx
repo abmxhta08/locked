@@ -119,7 +119,7 @@ export default function Train() {
                 + New
               </button>
             </div>
-            {routines.length === 0 && <div className="text-sm text-muted">Create a routine, sync from Hevy, or let Coach plan your week.</div>}
+            {routines.length === 0 && <div className="text-sm text-muted">No routines yet.</div>}
             {routines.map((r) => (
               <Card key={r.id}>
                 <div className="flex items-center gap-3">
@@ -133,11 +133,6 @@ export default function Train() {
                 </div>
               </Card>
             ))}
-            {!settings.hevyApiKey && (
-              <div className="rounded-xl border border-dashed border-line p-3 text-sm text-muted">
-                Use Hevy? Add your Hevy API key in <button className="text-accent" onClick={() => nav('/settings')}>Settings</button> to sync workouts and routines both ways, or import your Hevy CSV export.
-              </div>
-            )}
           </>
         )}
 

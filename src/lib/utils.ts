@@ -1,5 +1,5 @@
 import { format, startOfWeek, addDays, parseISO } from 'date-fns';
-import type { Activity, Food, LogEntry, Nutrients, Profile, Targets, Units, Workout, WorkoutSet } from './types';
+import type { Activity, Food, LogEntry, Nutrients, Profile, Serving, SourceRef, Targets, Units, Workout, WorkoutSet } from './types';
 import { NUTRIENTS } from './types';
 
 export const uid = () =>
@@ -52,6 +52,18 @@ export function foodNutrients(food: Food, servingIdx: number, qty: number): Nutr
   if (food.perServing) return scaleNutrients(food.perServing, qty);
   if (food.per100g) return scaleNutrients(food.per100g, qty);
   return {};
+}
+
+/** The food's sources, or ones worked out from where it was found. */
+export function foodSources(food: Food): SourceRef[] {
+  if (food.sources?.length) return food.sources;
+  const [kind, ref] = [food.id.split(':')[0], food.id.slice(food.id.indexOf(':') + 1)];
+  if (kind === 'usda' && /^\d+$/.test(ref)) return [{ label: `USDA FoodData Central (FDC ${ref})`, url: `https://fdc.nal.usda.gov/food-details/${ref}/nutrients` }];
+  if (kind === 'off' && /^\d+$/.test(ref)) return [{ label: `Open Food Facts (barcode ${ref})`, url: `https://world.openfoodfacts.org/product/${ref}` }];
+  if (food.source === 'ai') return [{ label: 'AI estimate' }];
+  if (food.source === 'custom') return [{ label: 'Entered by you' }];
+  if (food.source === 'quick') return [{ label: 'Quick add, entered by you' }];
+  return [];
 }
 
 export const G_PER_OZ = 28.349523125;
@@ -126,19 +138,23 @@ export function aiItemToFood(item: Record<string, unknown>): Food {
     if (Number.isFinite(v)) n[meta.key] = v;
   }
   const label = String(item.serving || (grams ? `${Math.round(grams)} g` : '1 serving'));
+  const sources = Array.isArray(item.sources)
+    ? (item.sources as SourceRef[]).filter((s) => s && typeof s.label === 'string').map((s) => ({ label: s.label, ...(typeof s.url === 'string' && /^https:\/\//.test(s.url) ? { url: s.url } : {}) }))
+    : undefined;
   if (grams > 0) {
+    const extra = Array.isArray(item.servings)
+      ? (item.servings as Serving[]).filter((s) => s && typeof s.label === 'string' && Number(s.grams) > 0).slice(0, 5).map((s) => ({ label: s.label, grams: Number(s.grams) }))
+      : [];
     return {
       id: uid(),
       name: String(item.name || 'Food'),
       source: 'ai',
       per100g: scaleNutrients(n, 100 / grams),
-      servings: [
-        { label, grams },
-        { label: '100 g', grams: 100 },
-      ],
+      servings: [{ label: /\d\s*g\b/.test(label) ? label : `${label} (${Math.round(grams)} g)`, grams }, ...extra, { label: '100 g', grams: 100 }],
+      sources,
     };
   }
-  return { id: uid(), name: String(item.name || 'Food'), source: 'ai', perServing: n, servings: [{ label, grams: 0 }] };
+  return { id: uid(), name: String(item.name || 'Food'), source: 'ai', perServing: n, servings: [{ label, grams: 0 }], sources };
 }
 
 // ---------- energy & targets ----------
